@@ -1,0 +1,12 @@
+{
+  "name": "english-learning-database-seed",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "seed": "node seed.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "mysql2": "^3.14.0"
+  }
+}

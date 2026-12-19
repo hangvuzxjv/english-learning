@@ -1,0 +1,175 @@
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: english_learning
+      MYSQL_USER: ${MYSQL_USER:-english_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-english_password}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent --execute='SELECT 1 FROM english_learning.users LIMIT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  database-seed:
+    build: ./database
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: english_learning
+      DB_USER: ${MYSQL_USER:-english_app}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-english_password}
+      SEED_LEARNER_PASSWORD: ${SEED_LEARNER_PASSWORD:-Learner123!}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      course-service:
+        condition: service_healthy
+      learning-service:
+        condition: service_healthy
+      progress-service:
+        condition: service_healthy
+    restart: "no"
+
+  auth-service:
+    build: ./services/auth-service
+    environment:
+      PORT: 3001
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: english_learning
+      DB_USER: ${MYSQL_USER:-english_app}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-english_password}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-random-secret-at-least-32-characters}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-admin-password}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  course-service:
+    build: ./services/course-service
+    environment:
+      PORT: 3002
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: english_learning
+      DB_USER: ${MYSQL_USER:-english_app}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-english_password}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-random-secret-at-least-32-characters}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  learning-service:
+    build: ./services/learning-service
+    environment:
+      PORT: 3003
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: english_learning
+      DB_USER: ${MYSQL_USER:-english_app}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-english_password}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-random-secret-at-least-32-characters}
+      PROGRESS_SERVICE_URL: http://progress-service:3004
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-replace-with-a-random-internal-token-at-least-32-characters}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  progress-service:
+    build: ./services/progress-service
+    environment:
+      PORT: 3004
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: english_learning
+      DB_USER: ${MYSQL_USER:-english_app}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-english_password}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-random-secret-at-least-32-characters}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-replace-with-a-random-internal-token-at-least-32-characters}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3004/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  gateway:
+    build: ./gateway
+    environment:
+      PORT: 8080
+      CORS_ORIGINS: "${CORS_ORIGINS:-*}"
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth-service:3001}
+      COURSE_SERVICE_URL: ${COURSE_SERVICE_URL:-http://course-service:3002}
+      LEARNING_SERVICE_URL: ${LEARNING_SERVICE_URL:-http://learning-service:3003}
+      PROGRESS_SERVICE_URL: ${PROGRESS_SERVICE_URL:-http://progress-service:3004}
+    ports:
+      - "8080:8080"
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      course-service:
+        condition: service_healthy
+      learning-service:
+        condition: service_healthy
+      progress-service:
+        condition: service_healthy
+      database-seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  admin-web:
+    build:
+      context: ./admin-web
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+    ports:
+      - "3000:3000"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  mysql_data:
