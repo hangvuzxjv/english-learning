@@ -7,6 +7,10 @@ const router = express.Router();
 const adminOnly = [verifyToken, requireRole('admin')];
 
 router.get('/', optionalVerifyToken, asyncHandler(controller.listCourses));
+router.get('/units', optionalVerifyToken, asyncHandler(controller.listUnits));
+router.get('/units/:unitId', optionalVerifyToken, asyncHandler(controller.getUnit));
+router.get('/lessons', optionalVerifyToken, asyncHandler(controller.listLessons));
+router.get('/lessons/:lessonId', optionalVerifyToken, asyncHandler(controller.getLesson));
 router.get('/:id', optionalVerifyToken, asyncHandler(controller.getCourse));
 
 router.post('/', ...adminOnly, asyncHandler(controller.createCourse));

@@ -1,16 +1,17 @@
-import { LockOutlined, MailOutlined } from '@ant-design/icons';
-import { Alert, Button, Form, Input, message } from 'antd';
+import { ArrowRight, BookOpen, Eye, EyeOff, KeyRound, Mail } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { api, getErrorMessage } from '../services/api';
 import { useAuth } from '../hooks/AuthContext';
+import { useToast } from '../hooks/ToastContext';
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const { user, accessToken, saveSession } = useAuth();
+  const toast = useToast();
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState('');
-  const [messageApi, contextHolder] = message.useMessage();
+  const [showPassword, setShowPassword] = useState(false);
 
   if (accessToken && user?.role === 'admin') return <Navigate to="/dashboard" replace />;
 
@@ -25,7 +26,7 @@ export default function LoginPage() {
         return;
       }
       saveSession(session.accessToken, session.user);
-      messageApi.success('Đăng nhập thành công');
+      toast.success('Đăng nhập thành công');
       navigate('/dashboard', { replace: true });
     } catch (error) {
       setErrorText(getErrorMessage(error));
@@ -36,37 +37,33 @@ export default function LoginPage() {
 
   return (
     <main className="login-page">
-      {contextHolder}
       <section className="login-card">
-        <div className="login-brand"><span className="brand-mark">EL</span><span>English Learning</span></div>
+        <div className="login-brand"><span className="brand-mark"><BookOpen size={22} /></span><span><b>English Learning</b><small>ADMIN</small></span></div>
         <div className="login-intro">
           <div className="eyebrow">KHU VỰC QUẢN TRỊ</div>
           <h1>Chào mừng trở lại</h1>
           <p>Đăng nhập để quản lý nội dung và người học.</p>
         </div>
-        {errorText && <Alert type="error" showIcon message={errorText} className="login-alert" />}
-        <Form layout="vertical" onFinish={onFinish} requiredMark={false} size="large">
-          <Form.Item
-            label="Email"
-            name="email"
-            rules={[
-              { required: true, message: 'Vui lòng nhập email' },
-              { type: 'email', message: 'Email không hợp lệ' },
-            ]}
-          >
-            <Input prefix={<MailOutlined />} placeholder="admin@example.com" autoComplete="username" />
-          </Form.Item>
-          <Form.Item
-            label="Mật khẩu"
-            name="password"
-            rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
-          >
-            <Input.Password prefix={<LockOutlined />} placeholder="Nhập mật khẩu" autoComplete="current-password" />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={loading} className="login-submit">
-            Đăng nhập
-          </Button>
-        </Form>
+        {errorText && <div className="form-error">{errorText}</div>}
+        <form className="form-stack" onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const email = String(form.get('email') || '').trim();
+          const password = String(form.get('password') || '');
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+            setErrorText('Nhập email hợp lệ và mật khẩu.');
+            return;
+          }
+          void onFinish({ email, password });
+        }}>
+          <label className="field-label">Email
+            <span className="input-wrap"><Mail size={17} /><input name="email" type="email" placeholder="admin@example.com" autoComplete="username" required /></span>
+          </label>
+          <label className="field-label">Mật khẩu
+            <span className="input-wrap"><KeyRound size={17} /><input name="password" type={showPassword ? 'text' : 'password'} placeholder="Nhập mật khẩu" autoComplete="current-password" required /><button type="button" className="input-icon-button" onClick={() => setShowPassword((value) => !value)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span>
+          </label>
+          <button type="submit" disabled={loading} className="button button-primary login-submit">{loading ? <span className="spinner spinner-small" /> : <>Đăng nhập <ArrowRight size={17} /></>}</button>
+        </form>
         <div className="login-foot">Chỉ dành cho tài khoản có quyền quản trị.</div>
       </section>
     </main>

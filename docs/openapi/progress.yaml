@@ -1,0 +1,551 @@
+openapi: 3.0.3
+info:
+  title: English Learning - Progress API
+  version: 1.0.0
+  description: API tiến độ học tập, tim, bảng xếp hạng và quản trị thành tựu qua API Gateway. Endpoint nội bộ không được công khai tại đây.
+servers:
+  - url: /
+    description: Gateway hiện tại
+tags:
+  - name: Progress
+    description: Tiến độ, tim và bảng xếp hạng
+  - name: Admin
+    description: Thống kê và thành tựu (chỉ admin)
+paths:
+  /api/progress/health:
+    get:
+      tags: [Progress]
+      summary: Kiểm tra Progress service
+      responses:
+        '200':
+          description: Service hoạt động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthEnvelope' }
+              example: { success: true, data: { status: OK }, message: OK }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+  /api/progress/me:
+    get:
+      tags: [Progress]
+      summary: Lấy tiến độ và thành tựu của tôi
+      description: Cập nhật hồi tim theo thời gian ở phía server khi đọc endpoint.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Chỉ số học tập hiện tại
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MeEnvelope' }
+              example:
+                success: true
+                data:
+                  xp: 240
+                  streak: 3
+                  hearts: 4
+                  level: 3
+                  name: Mai Nguyễn
+                  last_activity_date: '2025-01-02'
+                  seconds_until_next_heart: 1200
+                  achievements:
+                    - { id: 1, name: first_lesson, title: Bài học đầu tiên, description: Hoàn thành bài học đầu tiên., earned_at: '2025-01-02T10:00:00.000Z' }
+                message: Progress retrieved
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/me/courses/{courseId}:
+    get:
+      tags: [Progress]
+      summary: Lấy tiến độ của tôi trong khóa học
+      description: Bài đầu được mở khóa; các bài sau mở khóa sau khi hoàn thành bài liền trước.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CourseId'
+      responses:
+        '200':
+          description: Tiến độ theo unit và bài
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseProgressEnvelope' }
+              example:
+                success: true
+                data:
+                  course: { id: 1, title: Tiếng Anh cơ bản }
+                  units:
+                    - id: 1
+                      title: Chào hỏi
+                      order_index: 1
+                      is_completed: false
+                      completed_lessons: 1
+                      total_lessons: 2
+                      progress_percent: 50
+                      lessons:
+                        - { id: 1, title: Xin chào, order_index: 1, is_completed: true, score: 90, attempt_count: 1, is_unlocked: true }
+                        - { id: 2, title: Tạm biệt, order_index: 2, is_completed: false, score: null, attempt_count: 0, is_unlocked: true }
+                  progress: { completed_lessons: 1, total_lessons: 2, progress_percent: 50 }
+                message: Course progress retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/leaderboard:
+    get:
+      tags: [Progress]
+      summary: Bảng xếp hạng
+      description: Trả tối đa 20 người đứng đầu và thứ hạng của người gọi.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: period
+          schema: { type: string, enum: [week, all], default: all }
+          description: week tính XP từ đầu tuần hiện tại; all tính tổng XP.
+      responses:
+        '200':
+          description: Bảng xếp hạng và thứ hạng hiện tại
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LeaderboardEnvelope' }
+              example:
+                success: true
+                data:
+                  period: all
+                  top: [{ id: 4, name: Lan, avatar: null, xp: 800, rank: 1 }]
+                  current_user: { id: 12, xp: 240, rank: 5 }
+                message: Leaderboard retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/me/hearts/refill:
+    post:
+      tags: [Progress]
+      summary: Hồi tim hoặc đổi XP lấy tim
+      description: Mặc định method=wait để cập nhật tim đã hồi theo thời gian. method=xp tiêu 50 XP để nhận một tim; không thể vượt quá 5 tim.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefillRequest' }
+            examples:
+              wait: { summary: Tính hồi tim theo thời gian, value: { method: wait } }
+              exchange: { summary: Đổi XP, value: { method: xp } }
+      responses:
+        '200':
+          description: Trạng thái tim sau khi xử lý
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RefillEnvelope' }
+              example:
+                success: true
+                data:
+                  stats: { xp: 190, streak: 3, hearts: 5, level: 2, last_activity_date: '2025-01-02', seconds_until_next_heart: 0 }
+                  xp_spent: 50
+                message: Heart refilled
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/stats:
+    get:
+      tags: [Admin]
+      summary: Thống kê tổng quan (admin)
+      description: Chỉ admin.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Thống kê người dùng, bài hoàn thành, hoạt động 7 ngày và XP
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StatsEnvelope' }
+              example:
+                success: true
+                data: { total_users: 105, completed_lessons: 840, active_users_7_days: 32, total_xp: 15700 }
+                message: Statistics retrieved
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/stats/timeseries:
+    get:
+      tags: [Admin]
+      summary: Thống kê theo ngày (admin)
+      description: Chỉ admin. Luôn trả đủ số ngày yêu cầu theo thứ tự tăng dần; ngày không có hoạt động có số liệu bằng 0.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: days
+          schema: { type: integer, minimum: 1, maximum: 90, default: 14 }
+          description: Số ngày liên tục cần lấy.
+      responses:
+        '200':
+          description: Chuỗi số liệu người dùng mới, bài hoàn thành và người dùng hoạt động theo ngày
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TimeseriesEnvelope' }
+              example:
+                success: true
+                data:
+                  - { date: '2025-01-01', new_users: 2, completed_lessons: 14, active_users: 8 }
+                  - { date: '2025-01-02', new_users: 0, completed_lessons: 0, active_users: 0 }
+                message: Statistics time series retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/achievements:
+    get:
+      tags: [Admin]
+      summary: Danh sách thành tựu (admin)
+      description: Chỉ admin. Có thể tìm theo mã, tiêu đề hoặc mô tả.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 100 }
+          description: Từ khóa tìm trong name, title và description.
+      responses:
+        '200':
+          description: Tất cả thành tựu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AchievementListEnvelope' }
+              example:
+                success: true
+                data: [{ id: 1, name: first_lesson, title: Bài học đầu tiên, description: Hoàn thành bài học đầu tiên. }]
+                message: Achievements retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Admin]
+      summary: Tạo thành tựu (admin)
+      description: name là mã duy nhất; title nếu bỏ trống sẽ mặc định bằng name.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AchievementCreateRequest' }
+            example: { name: first_lesson, title: Bài học đầu tiên, description: Hoàn thành bài học đầu tiên. }
+      responses:
+        '201':
+          description: Thành tựu đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AchievementEnvelope' }
+              example:
+                success: true
+                data: { id: 1, name: first_lesson, title: Bài học đầu tiên, description: Hoàn thành bài học đầu tiên. }
+                message: Achievement created
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/achievements/{achievementId}:
+    get:
+      tags: [Admin]
+      summary: Chi tiết thành tựu theo ID (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AchievementId'
+      responses:
+        '200':
+          description: Chi tiết thành tựu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AchievementEnvelope' }
+              example:
+                success: true
+                data: { id: 1, name: first_lesson, title: Bài học đầu tiên, description: Hoàn thành bài học đầu tiên. }
+                message: Achievement retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    put:
+      tags: [Admin]
+      summary: Cập nhật thành tựu (admin)
+      description: Chỉ admin. Gửi ít nhất một trường name, title hoặc description.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AchievementId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AchievementPatch' }
+            example: { title: Người học chăm chỉ, description: Hoàn thành bài học đầu tiên. }
+      responses:
+        '200':
+          description: Thành tựu đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AchievementEnvelope' }
+              example:
+                success: true
+                data: { id: 1, name: first_lesson, title: Người học chăm chỉ, description: Hoàn thành bài học đầu tiên. }
+                message: Achievement updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Admin]
+      summary: Xóa thành tựu (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/AchievementId'
+      responses:
+        '200':
+          description: Thành tựu đã xóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdEnvelope' }
+              example: { success: true, data: { id: '1' }, message: Achievement deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access token.
+  parameters:
+    CourseId:
+      in: path
+      name: courseId
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    AchievementId:
+      in: path
+      name: achievementId
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+  schemas:
+    Envelope:
+      type: object
+      required: [success, data, message]
+      properties:
+        success: { type: boolean }
+        data: {}
+        message: { type: string }
+    ApiError:
+      type: object
+      required: [success, data, message]
+      properties:
+        success: { type: boolean, enum: [false] }
+        data: { nullable: true, example: null }
+        message: { type: string }
+    HealthEnvelope:
+      allOf: [{ $ref: '#/components/schemas/Envelope' }]
+    Achievement:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, maxLength: 100, example: first_lesson }
+        title: { type: string, maxLength: 100, example: Bài học đầu tiên }
+        description: { type: string, maxLength: 500 }
+        earned_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    UserStats:
+      type: object
+      properties:
+        xp: { type: integer }
+        streak: { type: integer }
+        hearts: { type: integer, minimum: 0, maximum: 5 }
+        level: { type: integer }
+        last_activity_date: { type: string, format: date, nullable: true }
+        seconds_until_next_heart: { type: integer, minimum: 0 }
+    MeEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          allOf:
+            - { $ref: '#/components/schemas/UserStats' }
+            - type: object
+              properties:
+                name: { type: string }
+                achievements: { type: array, items: { $ref: '#/components/schemas/Achievement' } }
+    CourseLessonProgress:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        order_index: { type: integer }
+        is_completed: { type: boolean }
+        score: { type: integer, nullable: true }
+        attempt_count: { type: integer }
+        is_unlocked: { type: boolean }
+    CourseUnitProgress:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        order_index: { type: integer }
+        is_completed: { type: boolean }
+        completed_lessons: { type: integer }
+        total_lessons: { type: integer }
+        progress_percent: { type: integer }
+        lessons: { type: array, items: { $ref: '#/components/schemas/CourseLessonProgress' } }
+    CourseProgressEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            course:
+              type: object
+              properties:
+                id: { type: integer, format: int64 }
+                title: { type: string }
+            units: { type: array, items: { $ref: '#/components/schemas/CourseUnitProgress' } }
+            progress:
+              type: object
+              properties:
+                completed_lessons: { type: integer }
+                total_lessons: { type: integer }
+                progress_percent: { type: integer }
+    LeaderboardEntry:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        avatar: { type: string, nullable: true }
+        xp: { type: integer }
+        rank: { type: integer }
+    LeaderboardEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            period: { type: string, enum: [week, all] }
+            top: { type: array, items: { $ref: '#/components/schemas/LeaderboardEntry' } }
+            current_user:
+              type: object
+              properties:
+                id: { type: integer, format: int64 }
+                xp: { type: integer }
+                rank: { type: integer }
+    RefillRequest:
+      type: object
+      properties:
+        method: { type: string, enum: [wait, xp], default: wait }
+    RefillEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            stats: { $ref: '#/components/schemas/UserStats' }
+            xp_spent: { type: integer }
+    StatsEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            total_users: { type: integer }
+            completed_lessons: { type: integer }
+            active_users_7_days: { type: integer }
+            total_xp: { type: integer }
+    TimeseriesPoint:
+      type: object
+      required: [date, new_users, completed_lessons, active_users]
+      properties:
+        date: { type: string, format: date }
+        new_users: { type: integer }
+        completed_lessons: { type: integer }
+        active_users: { type: integer }
+    TimeseriesEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/TimeseriesPoint' } }
+    AchievementListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Achievement' } }
+    AchievementEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { $ref: '#/components/schemas/Achievement' }
+    AchievementCreateRequest:
+      type: object
+      required: [name, description]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, minLength: 1, maxLength: 500 }
+    AchievementPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        title: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, minLength: 1, maxLength: 500 }
+    IdEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: object, properties: { id: { type: string } } }
+  responses:
+    BadRequest:
+      description: Tham số hoặc dữ liệu không hợp lệ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: days must be an integer between 1 and 90 }
+    Unauthorized:
+      description: Thiếu hoặc sai JWT.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Authentication required }
+    Forbidden:
+      description: Endpoint này chỉ dành cho admin.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Forbidden }
+    NotFound:
+      description: Không tìm thấy người dùng, khóa học hoặc thành tựu.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Course not found }
+    Conflict:
+      description: Không đủ XP, tim đã đầy hoặc mã thành tựu bị trùng.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Achievement name already exists }
+    ServerError:
+      description: Lỗi máy chủ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Internal server error }
+    UpstreamError:
+      description: Gateway không kết nối được service.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Upstream service unavailable }

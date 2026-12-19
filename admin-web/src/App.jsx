@@ -1,10 +1,9 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { Spin } from 'antd';
 import { useAuth } from './hooks/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 
-const AppLayout = lazy(() => import('./components/AppLayout'));
+const AppLayout = lazy(() => import('./layouts/AppLayout'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
@@ -16,11 +15,11 @@ const AchievementsPage = lazy(() => import('./pages/AchievementsPage'));
 export default function App() {
   const { checkingSession } = useAuth();
   if (checkingSession) {
-    return <div className="app-loading"><Spin size="large" /></div>;
+    return <div className="app-loading"><span className="spinner" /></div>;
   }
 
   return (
-    <Suspense fallback={<div className="app-loading"><Spin size="large" /></div>}>
+    <Suspense fallback={<div className="app-loading"><span className="spinner" /></div>}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedRoute />}>

@@ -1,0 +1,421 @@
+openapi: 3.0.3
+info:
+  title: English Learning - Auth API
+  version: 1.0.0
+  description: API xác thực, hồ sơ và quản trị tài khoản qua API Gateway.
+servers:
+  - url: /
+    description: Gateway hiện tại
+tags:
+  - name: Gateway
+    description: Trạng thái API Gateway
+  - name: Auth
+    description: Đăng ký, đăng nhập và hồ sơ tài khoản
+  - name: Users
+    description: Quản lý tài khoản (chỉ admin)
+paths:
+  /health:
+    get:
+      tags: [Gateway]
+      summary: Kiểm tra API Gateway
+      description: Kiểm tra trạng thái hoạt động của API Gateway.
+      responses:
+        '200':
+          description: Gateway hoạt động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthEnvelope' }
+              example: { success: true, data: { status: OK }, message: OK }
+  /api/auth/health:
+    get:
+      tags: [Auth]
+      summary: Kiểm tra Auth service
+      description: Kiểm tra trạng thái Auth service qua gateway.
+      responses:
+        '200':
+          description: Service hoạt động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthEnvelope' }
+              example: { success: true, data: { status: OK }, message: OK }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Đăng ký tài khoản learner
+      description: Email được chuẩn hóa chữ thường; role mặc định là learner. Giới hạn 5 lần gọi mỗi 15 phút/IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            example: { email: mai@example.com, password: SecurePass1!, name: Mai Nguyễn }
+      responses:
+        '201':
+          description: Tạo tài khoản thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+              example:
+                success: true
+                data:
+                  user: { id: 12, email: mai@example.com, name: Mai Nguyễn, avatar: null, role: learner }
+                message: Account created
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Đăng nhập
+      description: Trả JWT access token có hạn một ngày. Giới hạn 10 lần gọi mỗi 15 phút/IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example: { email: admin@example.com, password: change-me-admin-password }
+      responses:
+        '200':
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginEnvelope' }
+              example:
+                success: true
+                data:
+                  accessToken: eyJhbGciOiJIUzI1NiJ9.example.signature
+                  user: { id: 1, email: admin@example.com, name: Administrator, avatar: null, role: admin }
+                message: Login successful
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Lấy hồ sơ hiện tại
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Hồ sơ người dùng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+              example:
+                success: true
+                data:
+                  user: { id: 12, email: mai@example.com, name: Mai Nguyễn, avatar: null, role: learner }
+                message: User retrieved
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    put:
+      tags: [Auth]
+      summary: Cập nhật tên hoặc avatar
+      description: Cần gửi ít nhất một trường name hoặc avatar. Avatar nhận URL dạng chuỗi tối đa 500 ký tự hoặc null.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+            examples:
+              updateName:
+                summary: Đổi tên
+                value: { name: Mai Nguyễn }
+              updateAvatar:
+                summary: Xóa avatar
+                value: { avatar: null }
+      responses:
+        '200':
+          description: Hồ sơ đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+              example:
+                success: true
+                data:
+                  user: { id: 12, email: mai@example.com, name: Mai Nguyễn, avatar: null, role: learner }
+                message: Profile updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/auth/change-password:
+    put:
+      tags: [Auth]
+      summary: Đổi mật khẩu
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangePasswordRequest' }
+            example: { oldPassword: SecurePass1!, newPassword: NewSecurePass2! }
+      responses:
+        '200':
+          description: Đổi mật khẩu thành công
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NullEnvelope' }
+              example: { success: true, data: null, message: Password changed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/auth/users:
+    get:
+      tags: [Users]
+      summary: Danh sách tài khoản
+      description: Chỉ admin. Tìm kiếm theo email hoặc tên hiển thị.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+          description: Số trang.
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+          description: Số bản ghi mỗi trang.
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 100 }
+          description: Tìm tên hoặc email.
+      responses:
+        '200':
+          description: Danh sách phân trang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserListEnvelope' }
+              example:
+                success: true
+                data:
+                  users: [{ id: 12, email: mai@example.com, name: Mai Nguyễn, avatar: null, role: learner, createdAt: '2025-01-02T00:00:00.000Z' }]
+                  pagination: { page: 1, limit: 20, total: 1, totalPages: 1 }
+                message: Users retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/auth/users/{id}/role:
+    put:
+      tags: [Users]
+      summary: Đổi vai trò người dùng
+      description: Chỉ admin. Vai trò hợp lệ là learner hoặc admin.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateRoleRequest' }
+            example: { role: admin }
+      responses:
+        '200':
+          description: Vai trò đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+              example:
+                success: true
+                data: { user: { id: 12, email: mai@example.com, name: Mai Nguyễn, avatar: null, role: admin } }
+                message: User role updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/auth/users/{id}:
+    delete:
+      tags: [Users]
+      summary: Xóa tài khoản
+      description: Chỉ admin. Xóa tài khoản cùng dữ liệu liên quan theo khóa ngoại.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Đã xóa tài khoản
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdEnvelope' }
+              example: { success: true, data: { id: '12' }, message: User deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access token, hết hạn sau một ngày.
+  parameters:
+    UserId:
+      in: path
+      name: id
+      required: true
+      description: ID số nguyên dương của người dùng.
+      schema: { type: integer, format: int64, minimum: 1 }
+  schemas:
+    Envelope:
+      type: object
+      required: [success, data, message]
+      properties:
+        success: { type: boolean, example: true }
+        data: {}
+        message: { type: string, example: OK }
+    HealthEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      example: { success: true, data: { status: OK }, message: OK }
+    User:
+      type: object
+      properties:
+        id: { type: integer, format: int64, example: 12 }
+        email: { type: string, format: email, example: mai@example.com }
+        name: { type: string, example: Mai Nguyễn }
+        avatar: { type: string, nullable: true, example: null }
+        role: { type: string, enum: [learner, admin], example: learner }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ApiError:
+      type: object
+      required: [success, data, message]
+      properties:
+        success: { type: boolean, enum: [false] }
+        data: { nullable: true, example: null }
+        message: { type: string, example: Invalid request }
+    RegisterRequest:
+      type: object
+      required: [email, password, name]
+      properties:
+        email: { type: string, format: email, maxLength: 255, example: mai@example.com }
+        password: { type: string, minLength: 8, maxLength: 72, example: SecurePass1! }
+        name: { type: string, minLength: 1, maxLength: 100, example: Mai Nguyễn }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, example: admin@example.com }
+        password: { type: string, example: change-me-admin-password }
+    LoginEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            accessToken: { type: string, description: JWT hết hạn sau một ngày }
+            user: { $ref: '#/components/schemas/User' }
+    UserEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+    UserListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            users:
+              type: array
+              items: { $ref: '#/components/schemas/User' }
+            pagination:
+              type: object
+              properties:
+                page: { type: integer }
+                limit: { type: integer }
+                total: { type: integer }
+                totalPages: { type: integer }
+    NullEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: string, nullable: true, example: null }
+    IdEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            id: { type: string, example: '12' }
+    UpdateProfileRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        avatar: { type: string, nullable: true, maxLength: 500 }
+      example: { name: Mai Nguyễn, avatar: null }
+    ChangePasswordRequest:
+      type: object
+      required: [oldPassword, newPassword]
+      properties:
+        oldPassword: { type: string, minLength: 1 }
+        newPassword: { type: string, minLength: 8, maxLength: 72 }
+    UpdateRoleRequest:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [learner, admin] }
+  responses:
+    BadRequest:
+      description: Request không hợp lệ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: A valid email is required }
+    Unauthorized:
+      description: Thiếu token, token không hợp lệ hoặc thông tin đăng nhập sai.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Invalid email or password }
+    Forbidden:
+      description: Không đủ quyền (chỉ admin được phép).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Forbidden }
+    NotFound:
+      description: Không tìm thấy tài nguyên.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: User not found }
+    Conflict:
+      description: Email đã được đăng ký.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Email is already registered }
+    TooManyRequests:
+      description: Vượt giới hạn đăng nhập hoặc đăng ký theo IP.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Too many authentication attempts. Please try again later. }
+    ServerError:
+      description: Lỗi máy chủ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Internal server error }
+    UpstreamError:
+      description: Gateway không kết nối được service.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Upstream service unavailable }

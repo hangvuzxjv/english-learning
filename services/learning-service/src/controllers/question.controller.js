@@ -154,13 +154,30 @@ async function listQuestions(req, res) {
   const lessonId = req.query.lesson_id === undefined
     ? null
     : parseId(req.query.lesson_id, 'lesson_id');
-  const whereClause = lessonId === null ? '' : 'WHERE lesson_id = ?';
+  if (req.query.search !== undefined && typeof req.query.search !== 'string') {
+    throw new AppError(400, 'search must be a string of at most 100 characters');
+  }
+  const search = req.query.search === undefined ? '' : req.query.search.trim();
+  if (search.length > 100) {
+    throw new AppError(400, 'search must be a string of at most 100 characters');
+  }
+  const conditions = [];
+  const values = [];
+  if (lessonId !== null) {
+    conditions.push('lesson_id = ?');
+    values.push(lessonId);
+  }
+  if (search) {
+    conditions.push('(question_text LIKE ? OR explanation LIKE ? OR audio_text LIKE ?)');
+    values.push(`%${search}%`, `%${search}%`, `%${search}%`);
+  }
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const [questions] = await pool.execute(
     `SELECT id, lesson_id, question_text, \`type\`, explanation, audio_text, order_index,
             created_at, updated_at
      FROM questions ${whereClause}
      ORDER BY lesson_id ASC, order_index ASC, id ASC`,
-    lessonId === null ? [] : [lessonId],
+    values,
   );
   if (questions.length > 0) {
     const questionIds = questions.map((question) => question.id);

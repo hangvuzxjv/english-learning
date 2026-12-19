@@ -9,7 +9,10 @@
       "**/*"
     ],
     "android": {
-      "package": "com.englishlearning.app"
+      "package": "com.englishlearning.app",
+      "permissions": [
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ]
     },
     "web": {
       "bundler": "metro"
@@ -34,6 +37,11 @@
           "enableBackgroundRecording": false
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "43c849d9-833b-4549-9f91-93e9d93cd287"
+      }
+    }
   }
 }

@@ -23,12 +23,41 @@ function validateDescription(value) {
   return value.trim();
 }
 
+function validateSearch(value) {
+  if (value === undefined) {
+    return '';
+  }
+  if (typeof value !== 'string' || value.trim().length > 100) {
+    throw new AppError(400, 'search must be a string of at most 100 characters');
+  }
+  return value.trim();
+}
+
 async function listAchievements(req, res) {
+  const search = validateSearch(req.query.search);
+  const whereClause = search
+    ? 'WHERE name LIKE ? OR title LIKE ? OR description LIKE ?'
+    : '';
+  const searchValue = `%${search}%`;
   const [rows] = await pool.query(
     `SELECT id, name, COALESCE(NULLIF(title, ''), name) AS title, description, created_at, updated_at
-     FROM achievements ORDER BY id ASC`,
+     FROM achievements ${whereClause} ORDER BY id ASC`,
+    search ? [searchValue, searchValue, searchValue] : [],
   );
   res.json({ success: true, data: rows, message: 'Achievements retrieved' });
+}
+
+async function getAchievement(req, res) {
+  const achievementId = parseId(req.params.achievementId, 'Achievement id');
+  const [rows] = await pool.execute(
+    `SELECT id, name, COALESCE(NULLIF(title, ''), name) AS title, description, created_at, updated_at
+     FROM achievements WHERE id = ? LIMIT 1`,
+    [achievementId],
+  );
+  if (rows.length === 0) {
+    throw new AppError(404, 'Achievement not found');
+  }
+  res.json({ success: true, data: rows[0], message: 'Achievement retrieved' });
 }
 
 async function createAchievement(req, res) {
@@ -107,4 +136,10 @@ async function deleteAchievement(req, res) {
   res.json({ success: true, data: { id: achievementId }, message: 'Achievement deleted' });
 }
 
-module.exports = { listAchievements, createAchievement, updateAchievement, deleteAchievement };
+module.exports = {
+  listAchievements,
+  getAchievement,
+  createAchievement,
+  updateAchievement,
+  deleteAchievement,
+};

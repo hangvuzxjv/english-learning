@@ -536,6 +536,7 @@ function rescaleXp(rows) {
 
 async function getAdminStats() {
   const [[users]] = await pool.query('SELECT COUNT(*) AS total_users FROM users');
+  const [[xp]] = await pool.query('SELECT COALESCE(SUM(xp), 0) AS total_xp FROM user_stats');
   const [[completed]] = await pool.query(
     'SELECT COUNT(*) AS completed_lessons FROM user_progress WHERE is_completed = TRUE',
   );
@@ -548,7 +549,59 @@ async function getAdminStats() {
     total_users: Number(users.total_users),
     completed_lessons: Number(completed.completed_lessons),
     active_users_7_days: Number(active.active_users),
+    total_xp: Number(xp.total_xp),
   };
+}
+
+async function getAdminTimeseries(days) {
+  if (!Number.isInteger(days) || days < 1 || days > 90) {
+    throw new AppError(400, 'days must be an integer between 1 and 90');
+  }
+  const [[databaseDate]] = await pool.query("SELECT DATE_FORMAT(CURRENT_DATE, '%Y-%m-%d') AS today");
+  const startDate = new Date(`${databaseDate.today}T00:00:00.000Z`);
+  startDate.setUTCDate(startDate.getUTCDate() - days + 1);
+  const start = startDate.toISOString().slice(0, 10);
+  const [newUsers] = await pool.execute(
+    `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day, COUNT(*) AS total
+     FROM users
+     WHERE created_at >= ?
+     GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d')`,
+    [`${start} 00:00:00`],
+  );
+  const [completedLessons] = await pool.execute(
+    `SELECT DATE_FORMAT(completed_at, '%Y-%m-%d') AS day, COUNT(*) AS total
+     FROM user_progress
+     WHERE is_completed = TRUE AND completed_at >= ?
+     GROUP BY DATE_FORMAT(completed_at, '%Y-%m-%d')`,
+    [`${start} 00:00:00`],
+  );
+  const [activeUsers] = await pool.execute(
+    `SELECT DATE_FORMAT(completed_at, '%Y-%m-%d') AS day, COUNT(DISTINCT user_id) AS total
+     FROM user_progress
+     WHERE is_completed = TRUE AND completed_at >= ?
+     GROUP BY DATE_FORMAT(completed_at, '%Y-%m-%d')`,
+    [`${start} 00:00:00`],
+  );
+  const valuesByDay = new Map();
+  for (const [rows, key] of [
+    [newUsers, 'new_users'],
+    [completedLessons, 'completed_lessons'],
+    [activeUsers, 'active_users'],
+  ]) {
+    for (const row of rows) {
+      const current = valuesByDay.get(row.day) || { date: row.day, new_users: 0, completed_lessons: 0, active_users: 0 };
+      current[key] = Number(row.total);
+      valuesByDay.set(row.day, current);
+    }
+  }
+  const series = [];
+  for (let offset = 0; offset < days; offset += 1) {
+    const date = new Date(startDate);
+    date.setUTCDate(startDate.getUTCDate() + offset);
+    const day = date.toISOString().slice(0, 10);
+    series.push(valuesByDay.get(day) || { date: day, new_users: 0, completed_lessons: 0, active_users: 0 });
+  }
+  return series;
 }
 
 module.exports = {
@@ -560,4 +613,5 @@ module.exports = {
   getCourseProgress,
   getLeaderboard,
   getAdminStats,
+  getAdminTimeseries,
 };

@@ -1,333 +1,196 @@
-import { useEffect, useState } from 'react';
-import {
-  App as AntApp,
-  Button,
-  Checkbox,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Popconfirm,
-  Radio,
-  Select,
-  Table,
-  Tag,
-} from 'antd';
-import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
-import PageTitle from '../components/PageTitle';
+import { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Check, ChevronDown, CircleHelp, Headphones, Link2, Pencil, Plus, Search, Trash2, Type } from 'lucide-react';
 import { api, getErrorMessage } from '../services/api';
+import { useToast } from '../hooks/ToastContext';
+import { Badge, Button, EmptyState, FormField, Modal, PageHeader, Skeleton } from '../components/ui';
 
 const questionTypes = [
-  { value: 'multiple_choice', label: 'Trắc nghiệm' },
-  { value: 'fill_blank', label: 'Điền vào chỗ trống' },
-  { value: 'matching', label: 'Ghép cặp' },
-  { value: 'listening', label: 'Nghe (TTS)' },
+  { value: 'multiple_choice', label: 'Trắc nghiệm', icon: Check },
+  { value: 'fill_blank', label: 'Điền vào chỗ trống', icon: Type },
+  { value: 'matching', label: 'Ghép cặp', icon: Link2 },
+  { value: 'listening', label: 'Nghe (TTS)', icon: Headphones },
 ];
 
-function QuestionForm({ form, type, editing }) {
-  const currentType = Form.useWatch('type', form) || type;
-  const currentOptions = Form.useWatch('options', form) || [];
-  const correctIndex = currentOptions.findIndex((option) => option?.is_correct);
-  return (
-    <Form form={form} layout="vertical">
-      <Form.Item name="question_text" label="Nội dung câu hỏi" rules={[{ required: true, whitespace: true, message: 'Nhập nội dung câu hỏi' }]}>
-        <Input.TextArea rows={3} />
-      </Form.Item>
-      <Form.Item name="type" label="Loại câu hỏi" rules={[{ required: true }]}>
-        <Select options={questionTypes} />
-      </Form.Item>
-      {currentType === 'listening' && (
-        <Form.Item name="audio_text" label="Văn bản đọc bằng TTS" rules={[{ required: true, whitespace: true, message: 'Câu hỏi nghe cần có audio_text' }]}>
-          <Input.TextArea rows={2} placeholder="Văn bản sẽ được đọc cho người học" />
-        </Form.Item>
-      )}
-      <Form.Item name="explanation" label="Giải thích đáp án"><Input.TextArea rows={2} /></Form.Item>
-      <Form.Item name="order_index" label="Thứ tự" rules={[{ required: true, type: 'number', min: 0 }]}>
-        <InputNumber min={0} precision={0} className="full-width" />
-      </Form.Item>
-      <div className="options-heading">
-        <div><b>Đáp án</b><span>Đánh dấu đáp án đúng để hệ thống chấm điểm.</span></div>
-        <Button type="dashed" onClick={() => {
-          const options = form.getFieldValue('options') || [];
-          form.setFieldsValue({ options: [...options, currentType === 'matching' ? { match_left: '', match_right: '', order_index: options.length } : { option_text: '', is_correct: false, order_index: options.length }] });
-        }}>Thêm đáp án</Button>
-      </div>
-      <Form.List name="options">
-        {(fields, { remove }) => (
-          <div className="option-list">
-            {fields.map((field, index) => (
-              <div className="option-row" key={field.key}>
-                <span className="option-number">{index + 1}</span>
-                {currentType === 'matching' ? (
-                  <div className="matching-fields">
-                    <Form.Item name={[field.name, 'match_left']} rules={[{ required: true, whitespace: true, message: 'Nhập vế trái' }]}>
-                      <Input placeholder="Vế trái" />
-                    </Form.Item>
-                    <span className="matching-arrow">↔</span>
-                    <Form.Item name={[field.name, 'match_right']} rules={[{ required: true, whitespace: true, message: 'Nhập vế phải' }]}>
-                      <Input placeholder="Vế phải" />
-                    </Form.Item>
-                  </div>
-                ) : (
-                  <>
-                    <Form.Item name={[field.name, 'option_text']} rules={[{ required: true, whitespace: true, message: 'Nhập nội dung đáp án' }]}>
-                      <Input placeholder="Nội dung đáp án" />
-                    </Form.Item>
-                    {currentType === 'multiple_choice'
-                      ? <Radio checked={correctIndex === index} onChange={() => {
-                        const options = form.getFieldValue('options') || [];
-                        form.setFieldsValue({ options: options.map((option, optionIndex) => ({ ...option, is_correct: optionIndex === index })) });
-                      }}>Đúng</Radio>
-                      : <Form.Item name={[field.name, 'is_correct']} valuePropName="checked"><Checkbox>Đúng</Checkbox></Form.Item>}
-                  </>
-                )}
-                <Button type="text" danger icon={<DeleteOutlined />} onClick={() => remove(field.name)} aria-label="Xóa đáp án" />
-              </div>
-            ))}
-          </div>
-        )}
-      </Form.List>
-      {editing && <div className="form-hint">Các đáp án cũ sẽ được đồng bộ khi lưu câu hỏi.</div>}
-    </Form>
-  );
+function optionFor(type, index) {
+  return type === 'matching'
+    ? { match_left: '', match_right: '', order_index: index }
+    : { option_text: '', is_correct: index === 0, order_index: index };
 }
 
-function makeOptionPayload(option, type, orderIndex) {
-  if (type === 'matching') {
-    return { match_left: option.match_left?.trim(), match_right: option.match_right?.trim(), order_index: orderIndex };
-  }
-  return {
-    option_text: option.option_text?.trim(),
-    is_correct: Boolean(option.is_correct),
-    order_index: orderIndex,
-  };
+function toPayload(option, type, index) {
+  return type === 'matching'
+    ? { match_left: option.match_left?.trim(), match_right: option.match_right?.trim(), order_index: index }
+    : { option_text: option.option_text?.trim(), is_correct: Boolean(option.is_correct), order_index: index };
 }
 
 export default function QuestionsPage() {
-  const { message } = AntApp.useApp();
+  const toast = useToast();
   const [courses, setCourses] = useState([]);
-  const [courseId, setCourseId] = useState();
+  const [courseId, setCourseId] = useState('');
   const [course, setCourse] = useState(null);
-  const [lessonId, setLessonId] = useState();
+  const [lessonId, setLessonId] = useState('');
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [loadingCourses, setLoadingCourses] = useState(true);
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({});
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
-    async function loadCourses() {
-      try {
-        const { data } = await api.get('/api/courses', { params: { include_unpublished: true } });
-        setCourses(data.data);
-        if (data.data.length) setCourseId(data.data[0].id);
-      } catch (error) {
-        message.error(getErrorMessage(error));
-      }
-    }
-    loadCourses();
-  }, []);
+    api.get('/api/courses', { params: { include_unpublished: true } })
+      .then(({ data }) => { setCourses(data.data || []); setCourseId(data.data?.[0]?.id || ''); })
+      .catch((error) => toast.error(getErrorMessage(error)))
+      .finally(() => setLoadingCourses(false));
+  }, [toast]);
 
   useEffect(() => {
     if (!courseId) return;
     let active = true;
-    async function loadCourse() {
-      setCourse(null);
-      setLessonId(undefined);
-      try {
-        const { data } = await api.get(`/api/courses/${courseId}`);
-        if (active) {
-          setCourse(data.data);
-          const firstLesson = data.data.units?.flatMap((unit) => unit.lessons || [])[0];
-          setLessonId(firstLesson?.id);
-        }
-      } catch (error) {
-        if (active) message.error(getErrorMessage(error));
-      }
-    }
-    loadCourse();
+    setCourse(null);
+    setLessonId('');
+    api.get(`/api/courses/${courseId}`).then(({ data }) => {
+      if (!active) return;
+      setCourse(data.data);
+      const firstLesson = data.data.units?.flatMap((unit) => unit.lessons || [])[0];
+      setLessonId(firstLesson?.id || '');
+    }).catch((error) => { if (active) toast.error(getErrorMessage(error)); });
     return () => { active = false; };
-  }, [courseId]);
+  }, [courseId, toast]);
 
   useEffect(() => {
-    if (!lessonId) {
-      setQuestions([]);
-      return;
-    }
+    if (!lessonId) { setQuestions([]); return; }
     let active = true;
-    async function loadQuestions() {
-      setLoading(true);
-      try {
-        const { data } = await api.get('/api/learning/questions', { params: { lesson_id: lessonId } });
-        if (active) setQuestions(data.data);
-      } catch (error) {
-        if (active) message.error(getErrorMessage(error));
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    loadQuestions();
+    setLoading(true);
+    api.get('/api/learning/questions', { params: { lesson_id: lessonId } }).then(({ data }) => {
+      if (active) setQuestions(data.data || []);
+    }).catch((error) => { if (active) toast.error(getErrorMessage(error)); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [lessonId]);
+  }, [lessonId, toast]);
+
+  const lessons = useMemo(() => course?.units?.flatMap((unit) => (unit.lessons || []).map((lesson) => ({ ...lesson, unitTitle: unit.title }))) || [], [course]);
+  const filteredQuestions = questions.filter((item) => item.question_text.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
 
   function openForm(question = null) {
     setEditing(question);
-    form.setFieldsValue(question ? {
+    const type = question?.type || 'multiple_choice';
+    setForm(question ? {
       question_text: question.question_text,
-      type: question.type,
+      type,
       explanation: question.explanation || '',
       audio_text: question.audio_text || '',
       order_index: question.order_index || 0,
-      options: (question.options || []).map((option) => ({
-        ...option,
-        option_text: option.option_text || '',
-        is_correct: Boolean(option.is_correct),
-        order_index: option.order_index || 0,
-      })),
+      options: (question.options || []).map((option) => ({ ...option, is_correct: Boolean(option.is_correct) })),
     } : {
       question_text: '',
-      type: 'multiple_choice',
+      type,
       explanation: '',
       audio_text: '',
       order_index: questions.length,
-      options: [
-        { option_text: '', is_correct: true, order_index: 0 },
-        { option_text: '', is_correct: false, order_index: 1 },
-      ],
+      options: [optionFor(type, 0), optionFor(type, 1)],
     });
-    setModalOpen(true);
+    setOpen(true);
+  }
+
+  function changeType(type) {
+    setForm((current) => ({ ...current, type, options: [optionFor(type, 0), optionFor(type, 1)] }));
+  }
+
+  function updateOption(index, updates) {
+    setForm((current) => ({ ...current, options: current.options.map((option, i) => i === index ? { ...option, ...updates } : option) }));
   }
 
   async function syncOptions(questionId, oldQuestion, values) {
-    const newOptions = values.options || [];
+    const nextOptions = values.options || [];
     const oldOptions = oldQuestion?.options || [];
     if (!oldQuestion || oldQuestion.type !== values.type) {
       await Promise.all(oldOptions.map((option) => api.delete(`/api/learning/options/${option.id}`)));
-      await Promise.all(newOptions.map((option, index) => api.post(
-        `/api/learning/questions/${questionId}/options`,
-        makeOptionPayload(option, values.type, index),
-      )));
+      await Promise.all(nextOptions.map((option, index) => api.post(`/api/learning/questions/${questionId}/options`, toPayload(option, values.type, index))));
       return;
     }
-
-    const retainedIds = new Set(newOptions.filter((option) => option.id).map((option) => String(option.id)));
-    await Promise.all(oldOptions.filter((option) => !retainedIds.has(String(option.id)))
-      .map((option) => api.delete(`/api/learning/options/${option.id}`)));
-    await Promise.all(newOptions.map((option, index) => {
-      const payload = makeOptionPayload(option, values.type, index);
-      return option.id
-        ? api.put(`/api/learning/options/${option.id}`, payload)
-        : api.post(`/api/learning/questions/${questionId}/options`, payload);
+    const retainedIds = new Set(nextOptions.filter((option) => option.id).map((option) => String(option.id)));
+    await Promise.all(oldOptions.filter((option) => !retainedIds.has(String(option.id))).map((option) => api.delete(`/api/learning/options/${option.id}`)));
+    await Promise.all(nextOptions.map((option, index) => {
+      const payload = toPayload(option, values.type, index);
+      return option.id ? api.put(`/api/learning/options/${option.id}`, payload) : api.post(`/api/learning/questions/${questionId}/options`, payload);
     }));
   }
 
-  async function saveQuestion() {
+  async function saveQuestion(event) {
+    event.preventDefault();
+    const values = form;
+    if (!values.question_text?.trim() || !lessonId) return toast.error('Chọn bài học và nhập nội dung câu hỏi.');
+    if (!Number.isInteger(Number(values.order_index)) || Number(values.order_index) < 0) return toast.error('Thứ tự phải là số nguyên không âm.');
+    if (values.type === 'listening' && !values.audio_text?.trim()) return toast.error('Câu hỏi nghe cần có văn bản audio.');
+    if (!values.options?.length || values.options.some((option) => values.type === 'matching' ? !option.match_left?.trim() || !option.match_right?.trim() : !option.option_text?.trim())) return toast.error('Vui lòng nhập đầy đủ các đáp án.');
+    if (values.type === 'multiple_choice' && (values.options.length < 2 || values.options.filter((option) => option.is_correct).length !== 1)) return toast.error('Trắc nghiệm cần ít nhất 2 lựa chọn và đúng chính xác 1 đáp án.');
+    if (['fill_blank', 'listening'].includes(values.type) && !values.options.some((option) => option.is_correct)) return toast.error('Đánh dấu ít nhất một đáp án đúng.');
+    if (values.type === 'matching') {
+      const left = values.options.map((option) => option.match_left.trim().toLocaleLowerCase());
+      const right = values.options.map((option) => option.match_right.trim().toLocaleLowerCase());
+      if (new Set(left).size !== left.length || new Set(right).size !== right.length) return toast.error('Các vế trái và phải phải khác nhau.');
+    }
+    setSaving(true);
     try {
-      const values = await form.validateFields();
-      if (!lessonId) {
-        message.error('Vui lòng chọn bài học');
-        return;
-      }
-      if (!values.options?.length) {
-        message.error('Câu hỏi cần có ít nhất một đáp án');
-        return;
-      }
-      if (values.type === 'multiple_choice' && (values.options.length < 2 || values.options.filter((option) => option.is_correct).length !== 1)) {
-        message.error('Trắc nghiệm cần ít nhất 2 lựa chọn và đúng chính xác 1 đáp án');
-        return;
-      }
-      if (['fill_blank', 'listening'].includes(values.type) && !values.options.some((option) => option.is_correct)) {
-        message.error('Đánh dấu ít nhất một đáp án đúng');
-        return;
-      }
-      if (values.type === 'matching') {
-        const left = values.options.map((option) => option.match_left.trim().toLocaleLowerCase());
-        const right = values.options.map((option) => option.match_right.trim().toLocaleLowerCase());
-        if (new Set(left).size !== left.length || new Set(right).size !== right.length) {
-          message.error('Các vế trái và phải của cặp ghép phải khác nhau');
-          return;
-        }
-      }
-
-      setSaving(true);
-      const questionPayload = {
-        lesson_id: lessonId,
-        question_text: values.question_text.trim(),
-        type: values.type,
-        explanation: values.explanation || null,
-        audio_text: values.type === 'listening' ? values.audio_text : null,
-        order_index: values.order_index,
-      };
-      if (!editing) {
-        await api.post('/api/learning/questions', {
-          ...questionPayload,
-          options: values.options.map((option, index) => makeOptionPayload(option, values.type, index)),
-        });
-      } else {
-        await api.put(`/api/learning/questions/${editing.id}`, questionPayload);
+      const payload = { lesson_id: lessonId, question_text: values.question_text.trim(), type: values.type, explanation: values.explanation || null, audio_text: values.type === 'listening' ? values.audio_text : null, order_index: Number(values.order_index || 0) };
+      if (editing) {
+        await api.put(`/api/learning/questions/${editing.id}`, payload);
         await syncOptions(editing.id, editing, values);
+      } else {
+        await api.post('/api/learning/questions', { ...payload, options: values.options.map((option, index) => toPayload(option, values.type, index)) });
       }
-      message.success(editing ? 'Đã cập nhật câu hỏi' : 'Đã tạo câu hỏi');
-      setModalOpen(false);
+      toast.success(editing ? 'Đã cập nhật câu hỏi.' : 'Đã tạo câu hỏi.');
+      setOpen(false);
       const { data } = await api.get('/api/learning/questions', { params: { lesson_id: lessonId } });
-      setQuestions(data.data);
+      setQuestions(data.data || []);
     } catch (error) {
-      if (error?.errorFields) return;
-      message.error(getErrorMessage(error));
+      toast.error(getErrorMessage(error));
     } finally {
       setSaving(false);
     }
   }
 
   async function deleteQuestion(question) {
+    if (!window.confirm(`Xóa câu hỏi “${question.question_text}”?`)) return;
     try {
       await api.delete(`/api/learning/questions/${question.id}`);
-      message.success('Đã xóa câu hỏi');
-      setQuestions((current) => current.filter((item) => item.id !== question.id));
+      setQuestions((items) => items.filter((item) => item.id !== question.id));
+      toast.success('Đã xóa câu hỏi.');
     } catch (error) {
-      message.error(getErrorMessage(error));
+      toast.error(getErrorMessage(error));
     }
   }
 
-  const lessons = course?.units?.flatMap((unit) => (unit.lessons || []).map((lesson) => ({
-    value: lesson.id,
-    label: `${unit.title} / ${lesson.title}`,
-  }))) || [];
-  const columns = [
-    { title: 'Câu hỏi', dataIndex: 'question_text', render: (text, record) => <div><b>{text}</b><div className="muted">{record.options?.length || 0} đáp án · Thứ tự {record.order_index}</div></div> },
-    { title: 'Loại', dataIndex: 'type', width: 180, render: (type) => <Tag color="blue">{questionTypes.find((item) => item.value === type)?.label || type}</Tag> },
-    { title: 'Đáp án đúng', dataIndex: 'options', render: (options, record) => record.type === 'matching'
-      ? options?.map((option) => `${option.match_left} ↔ ${option.match_right}`).join(' · ')
-      : options?.filter((option) => option.is_correct).map((option) => option.option_text).join(', ') || '—' },
-    { title: '', key: 'actions', width: 110, align: 'right', render: (_, question) => (
-      <div className="action-buttons">
-        <Button type="text" icon={<EditOutlined />} onClick={() => openForm(question)} aria-label="Sửa câu hỏi" />
-        <Popconfirm title="Xóa câu hỏi?" okText="Xóa" cancelText="Hủy" okButtonProps={{ danger: true }} onConfirm={() => deleteQuestion(question)}>
-          <Button danger type="text" icon={<DeleteOutlined />} aria-label="Xóa câu hỏi" />
-        </Popconfirm>
-      </div>
-    ) },
-  ];
+  const typeLabel = (type) => questionTypes.find((item) => item.value === type)?.label || type;
 
-  return (
-    <>
-      <PageTitle title="Câu hỏi" subtitle="Soạn câu hỏi, đáp án và giải thích cho từng bài học." />
-      <div className="selector-bar content-card">
-        <label>Khóa học
-          <Select value={courseId} options={courses.map((item) => ({ value: item.id, label: item.title }))} onChange={setCourseId} placeholder="Chọn khóa học" />
-        </label>
-        <label>Bài học
-          <Select value={lessonId} options={lessons} onChange={setLessonId} placeholder="Chọn bài học" disabled={!lessons.length} />
-        </label>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => openForm()} disabled={!lessonId}>Thêm câu hỏi</Button>
-      </div>
-      <div className="content-card table-card">
-        <Table rowKey="id" columns={columns} dataSource={questions} loading={loading} pagination={{ pageSize: 10, showTotal: (total) => `${total} câu hỏi` }} locale={{ emptyText: 'Bài học này chưa có câu hỏi.' }} />
-      </div>
-      <Modal title={editing ? 'Sửa câu hỏi' : 'Thêm câu hỏi'} open={modalOpen} onCancel={() => setModalOpen(false)} onOk={saveQuestion} confirmLoading={saving} okText="Lưu câu hỏi" cancelText="Hủy" width={760} destroyOnClose>
-        <QuestionForm form={form} type={editing?.type || 'multiple_choice'} editing={editing} />
-      </Modal>
-    </>
-  );
+  return <>
+    <PageHeader eyebrow="BIÊN SOẠN NỘI DUNG" title="Câu hỏi" subtitle="Tạo bài tập tương tác và kiểm tra kiến thức người học." />
+    <section className="surface-card selector-panel">
+      <FormField label="Khóa học"><div className="select-wrap"><BookOpen size={16} /><select value={courseId} disabled={loadingCourses} onChange={(event) => setCourseId(event.target.value)}><option value="">Chọn khóa học</option>{courses.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select><ChevronDown size={16} /></div></FormField>
+      <FormField label="Bài học"><div className="select-wrap"><BookOpen size={16} /><select value={lessonId} disabled={!lessons.length} onChange={(event) => setLessonId(event.target.value)}><option value="">Chọn bài học</option>{lessons.map((item) => <option key={item.id} value={item.id}>{item.unitTitle} / {item.title}</option>)}</select><ChevronDown size={16} /></div></FormField>
+      <Button variant="primary" disabled={!lessonId} onClick={() => openForm()}><Plus size={16} />Thêm câu hỏi</Button>
+    </section>
+    <section className="surface-card data-card">
+      <div className="table-toolbar"><div><h2>Danh sách câu hỏi</h2><p>{questions.length} câu hỏi · {lessons.find((item) => String(item.id) === String(lessonId))?.title || 'Chọn một bài học'}</p></div><label className="table-search"><Search size={16} /><input placeholder="Tìm câu hỏi..." value={search} onChange={(event) => setSearch(event.target.value)} /></label></div>
+      {loading ? <Skeleton rows={6} /> : filteredQuestions.length ? <div className="question-list">{filteredQuestions.map((question, index) => {
+        const type = questionTypes.find((item) => item.value === question.type);
+        const TypeIcon = type?.icon || CircleHelp;
+        const correct = question.type === 'matching' ? (question.options || []).map((option) => `${option.match_left} ↔ ${option.match_right}`).join(' · ') : (question.options || []).filter((option) => option.is_correct).map((option) => option.option_text).join(', ');
+        return <article className="question-row" key={question.id}><span className="question-index">{String(index + 1).padStart(2, '0')}</span><div className="question-content"><h3>{question.question_text}</h3><div className="question-meta"><Badge tone={question.type === 'listening' ? 'purple' : question.type === 'matching' ? 'orange' : 'blue'}><TypeIcon size={13} />{typeLabel(question.type)}</Badge><span>{question.options?.length || 0} đáp án</span><span>Thứ tự {question.order_index}</span></div><p className="correct-answer"><Check size={14} />{correct || 'Chưa thiết lập đáp án đúng'}</p></div><div className="row-actions"><button className="icon-button" title="Sửa câu hỏi" onClick={() => openForm(question)}><Pencil size={16} /></button><button className="icon-button danger-hover" title="Xóa câu hỏi" onClick={() => deleteQuestion(question)}><Trash2 size={16} /></button></div></article>;
+      })}</div> : <EmptyState icon={CircleHelp} title={search ? 'Không tìm thấy câu hỏi' : 'Bài học chưa có câu hỏi'} description={search ? 'Thử từ khóa tìm kiếm khác.' : 'Thêm câu hỏi đầu tiên cho bài học này.'} action={lessonId && !search && <Button variant="primary" onClick={() => openForm()}><Plus size={16} />Thêm câu hỏi</Button>} />}
+    </section>
+
+    <Modal open={open} onClose={() => setOpen(false)} title={editing ? 'Chỉnh sửa câu hỏi' : 'Tạo câu hỏi'} wide footer={<><Button onClick={() => setOpen(false)}>Hủy</Button><Button variant="primary" loading={saving} onClick={saveQuestion}>Lưu câu hỏi</Button></>}>
+      <form className="form-stack" onSubmit={saveQuestion}>
+        <FormField label="Nội dung câu hỏi"><textarea className="form-input" rows={3} value={form.question_text || ''} onChange={(event) => setForm({ ...form, question_text: event.target.value })} required /></FormField>
+        <div className="form-grid"><FormField label="Loại câu hỏi"><select className="form-input" value={form.type} onChange={(event) => changeType(event.target.value)}>{questionTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</select></FormField><FormField label="Thứ tự"><input className="form-input" type="number" min="0" value={form.order_index ?? 0} onChange={(event) => setForm({ ...form, order_index: Number(event.target.value) })} /></FormField></div>
+        {form.type === 'listening' && <FormField label="Văn bản đọc bằng TTS"><textarea className="form-input" rows={2} value={form.audio_text || ''} onChange={(event) => setForm({ ...form, audio_text: event.target.value })} required /></FormField>}
+        <FormField label="Giải thích đáp án"><textarea className="form-input" rows={2} value={form.explanation || ''} onChange={(event) => setForm({ ...form, explanation: event.target.value })} /></FormField>
+        <div className="options-heading"><div><strong>Đáp án</strong><small>Đánh dấu đáp án đúng để hệ thống chấm điểm.</small></div><Button onClick={() => setForm((current) => ({ ...current, options: [...current.options, optionFor(current.type, current.options.length)] }))}><Plus size={15} />Thêm đáp án</Button></div>
+        <div className="option-list">{(form.options || []).map((option, index) => <div className="option-editor" key={option.id || index}><span className="option-number">{index + 1}</span>{form.type === 'matching' ? <><input className="form-input" placeholder="Vế trái" value={option.match_left || ''} onChange={(event) => updateOption(index, { match_left: event.target.value })} /><span className="matching-arrow">↔</span><input className="form-input" placeholder="Vế phải" value={option.match_right || ''} onChange={(event) => updateOption(index, { match_right: event.target.value })} /></> : <><input className="form-input" placeholder="Nội dung đáp án" value={option.option_text || ''} onChange={(event) => updateOption(index, { option_text: event.target.value })} /><label className="correct-checkbox"><input type={form.type === 'multiple_choice' ? 'radio' : 'checkbox'} name="correct-answer" checked={Boolean(option.is_correct)} onChange={() => form.type === 'multiple_choice' ? setForm((current) => ({ ...current, options: current.options.map((item, i) => ({ ...item, is_correct: i === index })) })) : updateOption(index, { is_correct: !option.is_correct })} />Đúng</label></>}<button type="button" className="icon-button danger-hover" aria-label="Xóa đáp án" onClick={() => setForm((current) => ({ ...current, options: current.options.filter((_, i) => i !== index) }))}><Trash2 size={16} /></button></div>)}</div>
+      </form>
+    </Modal>
+  </>;
 }

@@ -36,4 +36,10 @@ async function getStats(req, res) {
   res.json({ success: true, data, message: 'Statistics retrieved' });
 }
 
-module.exports = { getMe, getCourseProgress, getLeaderboard, refillHeart, getStats };
+async function getStatsTimeseries(req, res) {
+  const days = req.query.days === undefined ? 14 : Number(req.query.days);
+  const data = await progressService.getAdminTimeseries(days);
+  res.json({ success: true, data, message: 'Statistics time series retrieved' });
+}
+
+module.exports = { getMe, getCourseProgress, getLeaderboard, refillHeart, getStats, getStatsTimeseries };

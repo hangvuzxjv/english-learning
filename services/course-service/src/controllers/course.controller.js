@@ -37,6 +37,26 @@ function validatePublished(value) {
   return value;
 }
 
+function validateSearch(value) {
+  if (value === undefined) {
+    return '';
+  }
+  if (typeof value !== 'string' || value.trim().length > 100) {
+    throw new AppError(400, 'search must be a string of at most 100 characters');
+  }
+  return value.trim();
+}
+
+function validateIncludeUnpublished(value, req) {
+  if (value !== undefined && value !== 'true' && value !== 'false') {
+    throw new AppError(400, 'include_unpublished must be true or false');
+  }
+  if (value === 'true' && !isAdmin(req)) {
+    throw new AppError(403, 'Forbidden');
+  }
+  return value === 'true';
+}
+
 function getCourseFields(body, partial) {
   const fields = [];
   const values = [];
@@ -92,19 +112,23 @@ function getContentFields(body, partial) {
 }
 
 async function listCourses(req, res) {
-  const includeUnpublished = req.query.include_unpublished;
-  if (includeUnpublished !== undefined && includeUnpublished !== 'true' && includeUnpublished !== 'false') {
-    throw new AppError(400, 'include_unpublished must be true or false');
+  const includeUnpublished = validateIncludeUnpublished(req.query.include_unpublished, req);
+  const search = validateSearch(req.query.search);
+  const conditions = [];
+  const values = [];
+  if (!includeUnpublished) {
+    conditions.push('is_published = TRUE');
   }
-  if (includeUnpublished === 'true' && !isAdmin(req)) {
-    throw new AppError(403, 'Forbidden');
+  if (search) {
+    conditions.push('(title LIKE ? OR description LIKE ? OR language_code LIKE ?)');
+    values.push(`%${search}%`, `%${search}%`, `%${search}%`);
   }
-
-  const whereClause = includeUnpublished === 'true' ? '' : 'WHERE is_published = TRUE';
-  const [rows] = await pool.query(
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const [rows] = await pool.execute(
     `SELECT id, title, language_code, description, order_index, is_published, created_at, updated_at
      FROM courses ${whereClause}
      ORDER BY order_index ASC, id ASC`,
+    values,
   );
   res.json({ success: true, data: rows, message: 'Courses retrieved' });
 }
@@ -152,6 +176,117 @@ async function getCourse(req, res) {
 
   course.units = units;
   res.json({ success: true, data: course, message: 'Course retrieved' });
+}
+
+async function listUnits(req, res) {
+  const includeUnpublished = validateIncludeUnpublished(req.query.include_unpublished, req);
+  const search = validateSearch(req.query.search);
+  const conditions = [];
+  const values = [];
+  if (!includeUnpublished) {
+    conditions.push('units.is_published = TRUE', 'courses.is_published = TRUE');
+  }
+  if (req.query.course_id !== undefined) {
+    conditions.push('units.course_id = ?');
+    values.push(parseId(req.query.course_id, 'Course id'));
+  }
+  if (search) {
+    conditions.push('units.title LIKE ?');
+    values.push(`%${search}%`);
+  }
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const [rows] = await pool.execute(
+    `SELECT units.id, units.course_id, units.title, units.order_index, units.is_published,
+            units.created_at, units.updated_at
+     FROM units
+     JOIN courses ON courses.id = units.course_id
+     ${whereClause}
+     ORDER BY units.course_id ASC, units.order_index ASC, units.id ASC`,
+    values,
+  );
+  res.json({ success: true, data: rows, message: 'Units retrieved' });
+}
+
+async function getUnit(req, res) {
+  const unitId = parseId(req.params.unitId, 'Unit id');
+  const publicationFilter = isAdmin(req) ? '' : ' AND units.is_published = TRUE AND courses.is_published = TRUE';
+  const [rows] = await pool.execute(
+    `SELECT units.id, units.course_id, units.title, units.order_index, units.is_published,
+            units.created_at, units.updated_at
+     FROM units
+     JOIN courses ON courses.id = units.course_id
+     WHERE units.id = ?${publicationFilter}
+     LIMIT 1`,
+    [unitId],
+  );
+  if (rows.length === 0) {
+    throw new AppError(404, 'Unit not found');
+  }
+  const lessonFilter = isAdmin(req) ? '' : ' AND is_published = TRUE';
+  const [lessons] = await pool.execute(
+    `SELECT id, unit_id, title, order_index, is_published, created_at, updated_at
+     FROM lessons
+     WHERE unit_id = ?${lessonFilter}
+     ORDER BY order_index ASC, id ASC`,
+    [unitId],
+  );
+  rows[0].lessons = lessons;
+  res.json({ success: true, data: rows[0], message: 'Unit retrieved' });
+}
+
+async function listLessons(req, res) {
+  const includeUnpublished = validateIncludeUnpublished(req.query.include_unpublished, req);
+  const search = validateSearch(req.query.search);
+  const conditions = [];
+  const values = [];
+  if (!includeUnpublished) {
+    conditions.push(
+      'lessons.is_published = TRUE',
+      'units.is_published = TRUE',
+      'courses.is_published = TRUE',
+    );
+  }
+  if (req.query.unit_id !== undefined) {
+    conditions.push('lessons.unit_id = ?');
+    values.push(parseId(req.query.unit_id, 'Unit id'));
+  }
+  if (search) {
+    conditions.push('lessons.title LIKE ?');
+    values.push(`%${search}%`);
+  }
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const [rows] = await pool.execute(
+    `SELECT lessons.id, lessons.unit_id, lessons.title, lessons.order_index,
+            lessons.is_published, lessons.created_at, lessons.updated_at
+     FROM lessons
+     JOIN units ON units.id = lessons.unit_id
+     JOIN courses ON courses.id = units.course_id
+     ${whereClause}
+     ORDER BY lessons.unit_id ASC, lessons.order_index ASC, lessons.id ASC`,
+    values,
+  );
+  res.json({ success: true, data: rows, message: 'Lessons retrieved' });
+}
+
+async function getLesson(req, res) {
+  const lessonId = parseId(req.params.lessonId, 'Lesson id');
+  const publicationFilter = isAdmin(req)
+    ? ''
+    : ' AND lessons.is_published = TRUE AND units.is_published = TRUE AND courses.is_published = TRUE';
+  const [rows] = await pool.execute(
+    `SELECT lessons.id, lessons.unit_id, lessons.title, lessons.order_index,
+            lessons.is_published, lessons.created_at, lessons.updated_at
+     FROM lessons
+     JOIN units ON units.id = lessons.unit_id
+     JOIN courses ON courses.id = units.course_id
+     WHERE lessons.id = ?${publicationFilter}
+     LIMIT 1`,
+    [lessonId],
+  );
+  if (rows.length === 0) {
+    throw new AppError(404, 'Lesson not found');
+  }
+  res.json({ success: true, data: rows[0], message: 'Lesson retrieved' });
 }
 
 async function createCourse(req, res) {
@@ -272,6 +407,10 @@ async function deleteLesson(req, res) {
 module.exports = {
   listCourses,
   getCourse,
+  listUnits,
+  getUnit,
+  listLessons,
+  getLesson,
   createCourse,
   updateCourse,
   deleteCourse,

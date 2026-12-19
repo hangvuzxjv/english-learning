@@ -8,6 +8,7 @@ Monorepo ứng dụng học tiếng Anh A1-A2 theo lộ trình, gồm web quản
 flowchart LR
   Admin[Admin Web :3000] --> Gateway[API Gateway :8080]
   Mobile[Expo Mobile App] --> Gateway
+  Adminer[Adminer :8081] --> MySQL
   Gateway --> Auth[Auth Service :3001]
   Gateway --> Course[Course Service :3002]
   Gateway --> Learning[Learning Service :3003]
@@ -29,9 +30,10 @@ flowchart LR
 | `services/course-service/` | Express, mysql2 | 3002 | Khóa học, unit và bài học |
 | `services/learning-service/` | Express, mysql2 | 3003 | Câu hỏi và chấm bài |
 | `services/progress-service/` | Express, mysql2 | 3004 | XP, streak, tim, tiến độ và thành tích |
-| `admin-web/` | React, Vite, Ant Design | 3000 | Giao diện quản trị |
+| `admin-web/` | React, Vite, Tailwind CSS | 3000 | Giao diện quản trị |
 | `mobile-app/` | Expo React Native, TypeScript | Expo | Ứng dụng học trên điện thoại |
 | MySQL | MySQL 8 | 3306 | Cơ sở dữ liệu |
+| Adminer | Adminer | 8081 | Giao diện quản trị MySQL |
 
 Các cổng service backend chỉ dùng trong mạng Docker; client sử dụng gateway tại `http://localhost:8080`.
 
@@ -63,7 +65,7 @@ curl http://localhost:8080/api/learning/health
 curl http://localhost:8080/api/progress/health
 ```
 
-Admin web chạy tại `http://localhost:3000`. Dừng stack bằng `docker compose down`; dữ liệu MySQL vẫn được giữ. Chỉ dùng `docker compose down -v` khi thực sự muốn xóa volume và khởi tạo lại toàn bộ dữ liệu.
+Admin web chạy tại `http://localhost:3000`; Adminer tại `http://localhost:8081` (server `mysql`, database `english_learning`, đăng nhập bằng thông tin MySQL trong `.env`). Dừng stack bằng `docker compose down`; dữ liệu MySQL vẫn được giữ. Chỉ dùng `docker compose down -v` khi thực sự muốn xóa volume và khởi tạo lại toàn bộ dữ liệu.
 
 ## Tài khoản mẫu
 
@@ -89,7 +91,28 @@ Tất cả API công khai đi qua `http://localhost:8080`:
 - `/api/learning`: lấy câu hỏi, nộp bài; admin quản lý câu hỏi và lựa chọn.
 - `/api/progress`: hồ sơ học tập, tiến độ khóa học, leaderboard, hồi tim, thống kê và achievements.
 
+Swagger UI chạy tại `http://localhost:8080/docs`. Chọn nhóm API trong danh sách, dùng **Authorize** để nhập JWT (không cần tự thêm tiền tố `Bearer`), rồi chọn **Try it out** để gửi request. Đặc tả gộp dạng JSON có tại `http://localhost:8080/docs/openapi.json`.
+
 Các API nội bộ của progress service không đi qua gateway; learning service xác thực chúng bằng `INTERNAL_SERVICE_TOKEN`. Chi tiết quyền, body và response nằm trong [docs/api.md](docs/api.md). Cấu trúc bảng và quan hệ nằm trong [docs/erd.md](docs/erd.md).
+
+## Test bằng Postman
+
+1. Import [Postman collection](postman/english-learning.postman_collection.json) và environment [local](postman/local.postman_environment.json).
+2. Chọn environment `English Learning - Local`; kiểm tra `baseUrl` là `http://localhost:8080`.
+3. Collection không lưu mật khẩu. Truyền email admin và mật khẩu admin cùng mật khẩu mới dùng cho learner tạm qua biến môi trường khi chạy Newman:
+
+   ```powershell
+   npx newman run postman/english-learning.postman_collection.json `
+     --environment postman/local.postman_environment.json `
+     --env-var "adminEmail=$env:ADMIN_EMAIL" `
+     --env-var "adminPassword=$env:ADMIN_PASSWORD" `
+     --env-var "learnerPassword=$env:POSTMAN_LEARNER_PASSWORD"
+   ```
+
+4. Collection chạy theo thứ tự Gateway, Auth, Users, Courses, Units, Lessons, Questions, Learning, Progress, Achievements, Kiểm tra lỗi. Learner và các tài nguyên cần sửa/xóa được tạo riêng cho lượt chạy; các ID chỉ được lưu từ response tạo thành công. Folder dọn dữ liệu xóa lựa chọn, câu hỏi, bài học, unit, khóa học rồi thành tựu và tài khoản tạm. Dữ liệu seed chỉ được đọc, không bị sửa hoặc xóa.
+5. Có thể chạy toàn bộ collection bằng Newman hoặc Collection Runner; collection tự dọn dữ liệu để có thể chạy lại. Nếu lượt chạy bị ngắt đột ngột trước bước dọn, chỉ dữ liệu Newman tạo có thể còn lại, seed vẫn nguyên vẹn.
+
+Folder **Kiểm tra lỗi** xác nhận 401, 403, email trùng và mật khẩu sai. Các truy vấn tìm kiếm dùng `search` trên dữ liệu do collection tạo. Rate limit là 10 lần đăng nhập và 5 lần đăng ký mỗi 15 phút cho cùng địa chỉ IP; một lượt collection dùng 3 lần đăng nhập và 2 lần đăng ký. Không chạy quá 2 lượt trong cùng cửa sổ 15 phút; nếu nhận 429, chờ hết cửa sổ giới hạn rồi chạy lại.
 
 ## Ứng dụng mobile
 

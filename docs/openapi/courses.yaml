@@ -1,0 +1,599 @@
+openapi: 3.0.3
+info:
+  title: English Learning - Courses API
+  version: 1.0.0
+  description: API khóa học, unit và bài học qua API Gateway.
+servers:
+  - url: /
+    description: Gateway hiện tại
+tags:
+  - name: Courses
+    description: Khóa học
+  - name: Units
+    description: Unit trong khóa học
+  - name: Lessons
+    description: Bài học trong unit
+paths:
+  /api/courses/health:
+    get:
+      tags: [Courses]
+      summary: Kiểm tra Course service
+      responses:
+        '200':
+          description: Service hoạt động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthEnvelope' }
+              example: { success: true, data: { status: OK }, message: OK }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+  /api/courses:
+    get:
+      tags: [Courses]
+      summary: Danh sách khóa học
+      description: Mặc định chỉ trả khóa đã xuất bản. include_unpublished=true chỉ dành cho admin; token có thể không gửi khi lấy danh sách public.
+      security: [{ bearerAuth: [] }, {}]
+      parameters:
+        - in: query
+          name: include_unpublished
+          schema: { type: boolean, default: false }
+          description: Có gồm khóa nháp hay không; chỉ admin được đặt true.
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 100 }
+          description: Tìm trong tiêu đề, mô tả và mã ngôn ngữ.
+      responses:
+        '200':
+          description: Danh sách khóa học
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseListEnvelope' }
+              example:
+                success: true
+                data: [{ id: 1, title: Tiếng Anh cơ bản, language_code: en, description: Khóa học A1-A2, order_index: 1, is_published: true }]
+                message: Courses retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Courses]
+      summary: Tạo khóa học (admin)
+      description: Chỉ admin. is_published mặc định false, order_index mặc định 0.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseWrite' }
+            example: { title: Tiếng Anh cơ bản, language_code: en, description: Khóa A1-A2, order_index: 1, is_published: true }
+      responses:
+        '201':
+          description: Đã tạo khóa học
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseEnvelope' }
+              example:
+                success: true
+                data: { id: 1, title: Tiếng Anh cơ bản, language_code: en, description: Khóa A1-A2, order_index: 1, is_published: true }
+                message: Course created
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/courses/{id}:
+    get:
+      tags: [Courses]
+      summary: Chi tiết khóa học
+      description: Trả kèm units và lessons đã sắp xếp. Khóa unpublished chỉ admin mới đọc được.
+      security: [{ bearerAuth: [] }, {}]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Chi tiết khóa học
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseDetailEnvelope' }
+              example:
+                success: true
+                data:
+                  id: 1
+                  title: Tiếng Anh cơ bản
+                  language_code: en
+                  is_published: true
+                  units:
+                    - id: 1
+                      title: Chào hỏi
+                      order_index: 1
+                      is_published: true
+                      lessons: [{ id: 1, title: Chào hỏi cơ bản, order_index: 1, is_published: true }]
+                message: Course retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    put:
+      tags: [Courses]
+      summary: Cập nhật khóa học (admin)
+      description: Chỉ admin. Gửi một hoặc nhiều trường; language_code phải theo dạng en hoặc en-US.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CoursePatch' }
+            example: { title: Tiếng Anh A1, is_published: true }
+      responses:
+        '200':
+          description: Khóa đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseEnvelope' }
+              example:
+                success: true
+                data: { id: 1, title: Tiếng Anh A1, language_code: en, is_published: true }
+                message: Course updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Courses]
+      summary: Xóa khóa học (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Khóa đã xóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdEnvelope' }
+              example: { success: true, data: { id: '1' }, message: Course deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/courses/{id}/units:
+    post:
+      tags: [Units]
+      summary: Tạo unit trong khóa học (admin)
+      description: Chỉ admin. order_index mặc định 0, is_published mặc định false.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContentWrite' }
+            example: { title: Chào hỏi, order_index: 1, is_published: true }
+      responses:
+        '201':
+          description: Unit đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnitEnvelope' }
+              example:
+                success: true
+                data: { id: 1, course_id: 1, title: Chào hỏi, order_index: 1, is_published: true }
+                message: Unit created
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/courses/units:
+    get:
+      tags: [Units]
+      summary: Danh sách unit
+      description: Mặc định chỉ trả unit thuộc khóa đã xuất bản; include_unpublished=true chỉ dành cho admin.
+      security: [{ bearerAuth: [] }, {}]
+      parameters:
+        - in: query
+          name: course_id
+          schema: { type: integer, format: int64, minimum: 1 }
+          description: Lọc theo khóa học.
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 100 }
+          description: Tìm theo tiêu đề unit.
+        - in: query
+          name: include_unpublished
+          schema: { type: boolean, default: false }
+          description: Có gồm unit nháp hay không; chỉ admin được đặt true.
+      responses:
+        '200':
+          description: Danh sách unit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnitListEnvelope' }
+              example:
+                success: true
+                data: [{ id: 1, course_id: 1, title: Chào hỏi, order_index: 1, is_published: true }]
+                message: Units retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/courses/units/{unitId}:
+    get:
+      tags: [Units]
+      summary: Chi tiết unit theo ID
+      description: Trả kèm danh sách bài học đã sắp xếp; nội dung unpublished chỉ admin mới đọc được.
+      security: [{ bearerAuth: [] }, {}]
+      parameters:
+        - $ref: '#/components/parameters/UnitId'
+      responses:
+        '200':
+          description: Chi tiết unit và bài học
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnitEnvelope' }
+              example:
+                success: true
+                data: { id: 1, course_id: 1, title: Chào hỏi, order_index: 1, is_published: true, lessons: [{ id: 1, unit_id: 1, title: Xin chào, order_index: 1, is_published: true }] }
+                message: Unit retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    put:
+      tags: [Units]
+      summary: Cập nhật unit (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UnitId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContentPatch' }
+            example: { title: Chào hỏi cơ bản, order_index: 2 }
+      responses:
+        '200':
+          description: Unit đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnitEnvelope' }
+              example:
+                success: true
+                data: { id: 1, course_id: 1, title: Chào hỏi cơ bản, order_index: 2, is_published: true }
+                message: Unit updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Units]
+      summary: Xóa unit (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UnitId'
+      responses:
+        '200':
+          description: Unit đã xóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdEnvelope' }
+              example: { success: true, data: { id: '1' }, message: Unit deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/courses/units/{unitId}/lessons:
+    post:
+      tags: [Lessons]
+      summary: Tạo bài học trong unit (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UnitId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContentWrite' }
+            example: { title: Xin chào, order_index: 1, is_published: true }
+      responses:
+        '201':
+          description: Bài học đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LessonEnvelope' }
+              example:
+                success: true
+                data: { id: 1, unit_id: 1, title: Xin chào, order_index: 1, is_published: true }
+                message: Lesson created
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/courses/lessons:
+    get:
+      tags: [Lessons]
+      summary: Danh sách bài học
+      description: Mặc định chỉ trả bài thuộc unit và khóa đã xuất bản; include_unpublished=true chỉ dành cho admin.
+      security: [{ bearerAuth: [] }, {}]
+      parameters:
+        - in: query
+          name: unit_id
+          schema: { type: integer, format: int64, minimum: 1 }
+          description: Lọc theo unit.
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 100 }
+          description: Tìm theo tiêu đề bài học.
+        - in: query
+          name: include_unpublished
+          schema: { type: boolean, default: false }
+          description: Có gồm bài nháp hay không; chỉ admin được đặt true.
+      responses:
+        '200':
+          description: Danh sách bài học
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LessonListEnvelope' }
+              example:
+                success: true
+                data: [{ id: 1, unit_id: 1, title: Xin chào, order_index: 1, is_published: true }]
+                message: Lessons retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/courses/lessons/{lessonId}:
+    get:
+      tags: [Lessons]
+      summary: Chi tiết bài học theo ID
+      description: Nội dung unpublished hoặc bài thuộc unit/khóa chưa xuất bản chỉ admin mới đọc được.
+      security: [{ bearerAuth: [] }, {}]
+      parameters:
+        - $ref: '#/components/parameters/LessonId'
+      responses:
+        '200':
+          description: Chi tiết bài học
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LessonEnvelope' }
+              example:
+                success: true
+                data: { id: 1, unit_id: 1, title: Xin chào, order_index: 1, is_published: true }
+                message: Lesson retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    put:
+      tags: [Lessons]
+      summary: Cập nhật bài học (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/LessonId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContentPatch' }
+            example: { title: Chào hỏi nâng cao, is_published: true }
+      responses:
+        '200':
+          description: Bài học đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LessonEnvelope' }
+              example:
+                success: true
+                data: { id: 1, unit_id: 1, title: Chào hỏi nâng cao, order_index: 1, is_published: true }
+                message: Lesson updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Lessons]
+      summary: Xóa bài học (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/LessonId'
+      responses:
+        '200':
+          description: Bài học đã xóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdEnvelope' }
+              example: { success: true, data: { id: '1' }, message: Lesson deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token JWT; thao tác ghi nội dung cần role admin.
+  parameters:
+    Id:
+      in: path
+      name: id
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    UnitId:
+      in: path
+      name: unitId
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    LessonId:
+      in: path
+      name: lessonId
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+  schemas:
+    Envelope:
+      type: object
+      required: [success, data, message]
+      properties:
+        success: { type: boolean }
+        data: {}
+        message: { type: string }
+    ApiError:
+      type: object
+      required: [success, data, message]
+      properties:
+        success: { type: boolean, enum: [false] }
+        data: { nullable: true, example: null }
+        message: { type: string, example: Invalid request }
+    HealthEnvelope:
+      allOf: [{ $ref: '#/components/schemas/Envelope' }]
+    Course:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string, maxLength: 150 }
+        language_code: { type: string, example: en }
+        description: { type: string, nullable: true }
+        order_index: { type: integer, minimum: 0 }
+        is_published: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Unit:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        course_id: { type: integer, format: int64 }
+        title: { type: string }
+        order_index: { type: integer }
+        is_published: { type: boolean }
+        lessons: { type: array, items: { $ref: '#/components/schemas/Lesson' } }
+    Lesson:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        unit_id: { type: integer, format: int64 }
+        title: { type: string }
+        order_index: { type: integer }
+        is_published: { type: boolean }
+    CourseListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Course' } }
+    UnitListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Unit' } }
+    LessonListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Lesson' } }
+    CourseEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { $ref: '#/components/schemas/Course' }
+    CourseDetailEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          allOf:
+            - { $ref: '#/components/schemas/Course' }
+            - type: object
+              properties:
+                units: { type: array, items: { $ref: '#/components/schemas/Unit' } }
+    UnitEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { $ref: '#/components/schemas/Unit' }
+    LessonEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { $ref: '#/components/schemas/Lesson' }
+    IdEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: object, properties: { id: { type: string } } }
+    CourseWrite:
+      type: object
+      required: [title, language_code]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        language_code: { type: string, pattern: '^[a-zA-Z]{2,10}(?:-[a-zA-Z0-9]{2,8})*$' }
+        description: { type: string, nullable: true }
+        order_index: { type: integer, minimum: 0, default: 0 }
+        is_published: { type: boolean, default: false }
+    CoursePatch:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        language_code: { type: string, pattern: '^[a-zA-Z]{2,10}(?:-[a-zA-Z0-9]{2,8})*$' }
+        description: { type: string, nullable: true }
+        order_index: { type: integer, minimum: 0 }
+        is_published: { type: boolean }
+    ContentWrite:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        order_index: { type: integer, minimum: 0, default: 0 }
+        is_published: { type: boolean, default: false }
+    ContentPatch:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 150 }
+        order_index: { type: integer, minimum: 0 }
+        is_published: { type: boolean }
+  responses:
+    BadRequest:
+      description: Dữ liệu hoặc tham số không hợp lệ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: order_index must be a non-negative integer }
+    Unauthorized:
+      description: Thiếu hoặc sai JWT.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Authentication required }
+    Forbidden:
+      description: Endpoint này chỉ dành cho admin.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Forbidden }
+    NotFound:
+      description: Không tìm thấy khóa học, unit hoặc bài học.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Course not found }
+    ServerError:
+      description: Lỗi máy chủ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Internal server error }
+    UpstreamError:
+      description: Gateway không kết nối được service.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Upstream service unavailable }

@@ -1,0 +1,638 @@
+openapi: 3.0.3
+info:
+  title: English Learning - Learning API
+  version: 1.0.0
+  description: API lấy câu hỏi, nộp bài và quản trị câu hỏi qua API Gateway. Các endpoint nội bộ không nằm trong tài liệu này.
+servers:
+  - url: /
+    description: Gateway hiện tại
+tags:
+  - name: Lessons
+    description: Câu hỏi và nộp bài
+  - name: Questions
+    description: Quản lý câu hỏi (chỉ admin)
+  - name: Options
+    description: Quản lý lựa chọn/đáp án (chỉ admin)
+paths:
+  /api/learning/health:
+    get:
+      tags: [Lessons]
+      summary: Kiểm tra Learning service
+      responses:
+        '200':
+          description: Service hoạt động
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthEnvelope' }
+              example: { success: true, data: { status: OK }, message: OK }
+        '502': { $ref: '#/components/responses/UpstreamError' }
+  /api/learning/lessons/{lessonId}/questions:
+    get:
+      tags: [Lessons]
+      summary: Lấy câu hỏi của bài học
+      description: Cần đăng nhập. Câu trả lời đúng không được gửi cho learner; thứ tự câu hỏi và lựa chọn được xáo trộn. Admin có thể xem bài chưa xuất bản.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/LessonId'
+      responses:
+        '200':
+          description: Câu hỏi đã được xáo trộn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LessonQuestionsEnvelope' }
+              example:
+                success: true
+                data:
+                  lesson_id: '4'
+                  questions:
+                    - question_id: 21
+                      type: multiple_choice
+                      question_text: How do you greet someone in the morning?
+                      audio_text: null
+                      options: [{ id: 8, text: Good morning }, { id: 9, text: Good night }]
+                message: Questions retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/lessons/{lessonId}/submit:
+    post:
+      tags: [Lessons]
+      summary: Nộp bài và chấm đáp án
+      description: Cần đăng nhập và còn tim. Mỗi câu phải có đúng một câu trả lời; câu sai bị tính vào wrong_count. Gửi đáp án matching dưới dạng cặp left/right.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/LessonId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitLessonRequest' }
+            example:
+              answers:
+                - { question_id: 21, answer: 8 }
+                - { question_id: 22, answer: Good morning }
+                - question_id: 23
+                  answer: [{ left: hello, right: xin chào }, { left: goodbye, right: tạm biệt }]
+      responses:
+        '200':
+          description: Kết quả chấm điểm
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmitResultEnvelope' }
+              example:
+                success: true
+                data:
+                  lesson_id: '4'
+                  results:
+                    - id: 21
+                      correct: true
+                      correct_answer: { id: 8, text: Good morning }
+                      explanation: Good morning dùng để chào vào buổi sáng.
+                  score: 100
+                  correct_count: 1
+                  total_questions: 1
+                  wrong_count: 0
+                message: Lesson submitted
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/questions:
+    get:
+      tags: [Questions]
+      summary: Danh sách câu hỏi (admin)
+      description: Chỉ admin. Có thể lọc theo lesson_id và tìm trong nội dung câu hỏi, giải thích hoặc audio_text.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: lesson_id
+          schema: { type: integer, format: int64, minimum: 1 }
+          description: ID bài học cần lọc.
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 100 }
+          description: Từ khóa tìm trong question_text, explanation và audio_text.
+      responses:
+        '200':
+          description: Danh sách câu hỏi kèm lựa chọn và đáp án
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionListEnvelope' }
+              example:
+                success: true
+                data:
+                  - id: 21
+                    lesson_id: 4
+                    question_text: How do you greet someone in the morning?
+                    type: multiple_choice
+                    explanation: Good morning dùng vào buổi sáng.
+                    audio_text: null
+                    order_index: 1
+                    options: [{ id: 8, option_text: Good morning, is_correct: true, order_index: 1 }]
+                message: Questions retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Questions]
+      summary: Tạo câu hỏi (admin)
+      description: Chỉ admin. Hỗ trợ multiple_choice, fill_blank, matching và listening. Có thể gửi options cùng lúc để tạo câu hỏi và các lựa chọn trong một giao dịch.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionCreateRequest' }
+            examples:
+              multipleChoice:
+                summary: Câu hỏi trắc nghiệm
+                value:
+                  lesson_id: 4
+                  question_text: How do you greet someone in the morning?
+                  type: multiple_choice
+                  explanation: Good morning dùng vào buổi sáng.
+                  order_index: 1
+                  options:
+                    - { option_text: Good morning, is_correct: true, order_index: 1 }
+                    - { option_text: Good night, is_correct: false, order_index: 2 }
+              listening:
+                summary: Câu nghe
+                value:
+                  lesson_id: 4
+                  question_text: Nghe và chọn lời chào.
+                  type: listening
+                  audio_text: Hello, how are you?
+                  explanation: Hello là lời chào thông dụng.
+                  options:
+                    - { option_text: Xin chào, is_correct: true }
+                    - { option_text: Tạm biệt, is_correct: false }
+      responses:
+        '201':
+          description: Câu hỏi đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionEnvelope' }
+              example:
+                success: true
+                data:
+                  id: 21
+                  lesson_id: 4
+                  question_text: How do you greet someone in the morning?
+                  type: multiple_choice
+                  explanation: Good morning dùng vào buổi sáng.
+                  audio_text: null
+                  order_index: 1
+                  options: [{ id: 8, option_text: Good morning, is_correct: true }]
+                message: Question created
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/questions/{questionId}:
+    get:
+      tags: [Questions]
+      summary: Chi tiết câu hỏi (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: Câu hỏi kèm tất cả lựa chọn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionEnvelope' }
+              example:
+                success: true
+                data:
+                  id: 21
+                  lesson_id: 4
+                  question_text: How do you greet someone in the morning?
+                  type: multiple_choice
+                  explanation: Good morning dùng vào buổi sáng.
+                  audio_text: null
+                  order_index: 1
+                  options: [{ id: 8, option_text: Good morning, is_correct: true, order_index: 1 }]
+                message: Question retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    put:
+      tags: [Questions]
+      summary: Cập nhật câu hỏi (admin)
+      description: Chỉ admin. Gửi ít nhất một trường cần cập nhật; listening luôn cần audio_text.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionPatch' }
+            example: { question_text: Choose the correct greeting., explanation: Chọn lời chào phù hợp., order_index: 2 }
+      responses:
+        '200':
+          description: Câu hỏi đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionEnvelope' }
+              example:
+                success: true
+                data: { id: 21, lesson_id: 4, question_text: Choose the correct greeting., type: multiple_choice, options: [] }
+                message: Question updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Questions]
+      summary: Xóa câu hỏi (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: Câu hỏi đã xóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdEnvelope' }
+              example: { success: true, data: { id: '21' }, message: Question deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/questions/{questionId}/options:
+    get:
+      tags: [Options]
+      summary: Danh sách lựa chọn câu hỏi (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      responses:
+        '200':
+          description: Danh sách lựa chọn
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OptionListEnvelope' }
+              example:
+                success: true
+                data: [{ id: 8, question_id: 21, option_text: Good morning, is_correct: true, match_left: null, match_right: null, order_index: 1 }]
+                message: Question options retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Options]
+      summary: Thêm lựa chọn cho câu hỏi (admin)
+      description: Với matching gửi match_left và match_right. Các loại còn lại cần option_text và is_correct.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/QuestionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OptionWrite' }
+            examples:
+              choice:
+                summary: Lựa chọn thường
+                value: { option_text: Good morning, is_correct: true, order_index: 1 }
+              matching:
+                summary: Cặp matching
+                value: { match_left: hello, match_right: xin chào, order_index: 1 }
+      responses:
+        '201':
+          description: Lựa chọn đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OptionEnvelope' }
+              example:
+                success: true
+                data: { id: 8, question_id: 21, option_text: Good morning, is_correct: true, match_left: null, match_right: null, order_index: 1 }
+                message: Question option created
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/options/{optionId}:
+    put:
+      tags: [Options]
+      summary: Cập nhật lựa chọn (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OptionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OptionWrite' }
+            example: { option_text: Good afternoon, is_correct: false, order_index: 2 }
+      responses:
+        '200':
+          description: Lựa chọn đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OptionEnvelope' }
+              example:
+                success: true
+                data: { id: 8, question_id: 21, option_text: Good afternoon, is_correct: false, match_left: null, match_right: null, order_index: 2 }
+                message: Question option updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Options]
+      summary: Xóa lựa chọn (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/OptionId'
+      responses:
+        '200':
+          description: Lựa chọn đã xóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdEnvelope' }
+              example: { success: true, data: { id: '8' }, message: Question option deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token JWT; thao tác quản trị cần role admin.
+  parameters:
+    LessonId:
+      in: path
+      name: lessonId
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    QuestionId:
+      in: path
+      name: questionId
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    OptionId:
+      in: path
+      name: optionId
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+  schemas:
+    Envelope:
+      type: object
+      required: [success, data, message]
+      properties:
+        success: { type: boolean }
+        data: {}
+        message: { type: string }
+    ApiError:
+      type: object
+      required: [success, data, message]
+      properties:
+        success: { type: boolean, enum: [false] }
+        data: { nullable: true, example: null }
+        message: { type: string }
+    HealthEnvelope:
+      allOf: [{ $ref: '#/components/schemas/Envelope' }]
+    LearnerOption:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        text: { type: string }
+    LearnerQuestion:
+      type: object
+      properties:
+        question_id: { type: integer, format: int64 }
+        type: { type: string, enum: [multiple_choice, fill_blank, matching, listening] }
+        question_text: { type: string }
+        audio_text: { type: string, nullable: true }
+        options: { type: array, items: { $ref: '#/components/schemas/LearnerOption' } }
+        matching:
+          type: object
+          properties:
+            left_items: { type: array, items: { type: string } }
+            right_items: { type: array, items: { type: string } }
+    LessonQuestionsEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            lesson_id: { type: string }
+            questions: { type: array, items: { $ref: '#/components/schemas/LearnerQuestion' } }
+    MatchPair:
+      type: object
+      required: [left, right]
+      properties:
+        left: { type: string }
+        right: { type: string }
+    SubmittedAnswer:
+      type: object
+      required: [question_id, answer]
+      properties:
+        question_id: { oneOf: [{ type: integer }, { type: string }] }
+        answer:
+          description: ID lựa chọn cho multiple_choice, chuỗi cho fill_blank/listening, mảng cặp cho matching.
+          oneOf:
+            - { type: integer }
+            - { type: string }
+            - type: array
+              items: { $ref: '#/components/schemas/MatchPair' }
+    SubmitLessonRequest:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/SubmittedAnswer' }
+    QuestionResult:
+      type: object
+      properties:
+        question_id: { type: integer, format: int64 }
+        correct: { type: boolean }
+        correct_answer:
+          description: Đáp án đúng phụ thuộc loại câu hỏi.
+          oneOf:
+            - type: object
+              properties:
+                id: { type: integer }
+                text: { type: string }
+            - type: array
+              items: { type: string }
+            - type: array
+              items: { $ref: '#/components/schemas/MatchPair' }
+        explanation: { type: string, nullable: true }
+    SubmitResultEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            lesson_id: { type: string }
+            results: { type: array, items: { $ref: '#/components/schemas/QuestionResult' } }
+            score: { type: integer, minimum: 0, maximum: 100 }
+            correct_count: { type: integer }
+            total_questions: { type: integer }
+            wrong_count: { type: integer }
+    QuestionType:
+      type: string
+      enum: [multiple_choice, fill_blank, matching, listening]
+    AdminOption:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        question_id: { type: integer, format: int64 }
+        option_text: { type: string }
+        is_correct: { type: boolean }
+        match_left: { type: string, nullable: true }
+        match_right: { type: string, nullable: true }
+        order_index: { type: integer }
+    AdminQuestion:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        lesson_id: { type: integer, format: int64 }
+        question_text: { type: string }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        explanation: { type: string, nullable: true }
+        audio_text: { type: string, nullable: true }
+        order_index: { type: integer }
+        options: { type: array, items: { $ref: '#/components/schemas/AdminOption' } }
+    QuestionListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/AdminQuestion' } }
+    QuestionEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { $ref: '#/components/schemas/AdminQuestion' }
+    OptionListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/AdminOption' } }
+    OptionEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { $ref: '#/components/schemas/AdminOption' }
+    QuestionOptionInput:
+      oneOf:
+        - type: object
+          required: [option_text, is_correct]
+          properties:
+            option_text: { type: string, minLength: 1, maxLength: 500 }
+            is_correct: { type: boolean }
+            order_index: { type: integer, minimum: 0, default: 0 }
+        - type: object
+          required: [match_left, match_right]
+          properties:
+            match_left: { type: string, minLength: 1, maxLength: 500 }
+            match_right: { type: string, minLength: 1, maxLength: 500 }
+            order_index: { type: integer, minimum: 0, default: 0 }
+    OptionWrite:
+      allOf:
+        - { $ref: '#/components/schemas/QuestionOptionInput' }
+    QuestionCreateRequest:
+      type: object
+      required: [lesson_id, question_text, type]
+      properties:
+        lesson_id: { type: integer, format: int64, minimum: 1 }
+        question_text: { type: string, minLength: 1 }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        explanation: { type: string, nullable: true }
+        audio_text: { type: string, nullable: true, description: Bắt buộc với listening }
+        order_index: { type: integer, minimum: 0, default: 0 }
+        options:
+          type: array
+          items: { $ref: '#/components/schemas/QuestionOptionInput' }
+    QuestionPatch:
+      type: object
+      minProperties: 1
+      properties:
+        lesson_id: { type: integer, format: int64, minimum: 1 }
+        question_text: { type: string, minLength: 1 }
+        type: { $ref: '#/components/schemas/QuestionType' }
+        explanation: { type: string, nullable: true }
+        audio_text: { type: string, nullable: true }
+        order_index: { type: integer, minimum: 0 }
+    IdEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: object, properties: { id: { type: string } } }
+  responses:
+    BadRequest:
+      description: Body, tham số hoặc đáp án không hợp lệ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: answers must contain one answer for every question }
+    Unauthorized:
+      description: Thiếu hoặc sai JWT.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Authentication required }
+    Forbidden:
+      description: Không còn tim hoặc không đủ quyền.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: No hearts remaining }
+    NotFound:
+      description: Không tìm thấy bài học, câu hỏi hoặc lựa chọn.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Lesson not found }
+    Conflict:
+      description: Bài chưa có câu hỏi hoặc cấu hình đáp án không hợp lệ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Lesson has no questions }
+    ServiceUnavailable:
+      description: Không thể xác minh số tim với Progress service.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Unable to verify available hearts }
+    ServerError:
+      description: Lỗi máy chủ.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Internal server error }
+    UpstreamError:
+      description: Gateway không kết nối được service.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+          example: { success: false, data: null, message: Upstream service unavailable }

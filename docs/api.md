@@ -4,6 +4,10 @@ Base URL: `http://localhost:8080`. Tất cả response đều dùng envelope `{ 
 
 Trong các bảng, cột **Response mẫu (`data`)** minh họa phần `data`; response thật luôn được bọc trong envelope. ID ví dụ là số nguyên.
 
+## Swagger UI
+
+Mở [http://localhost:8080/docs](http://localhost:8080/docs) khi Docker Compose đang chạy. Dùng danh sách chọn để chuyển giữa Auth, Courses, Learning và Progress; nhấn **Authorize** và nhập JWT access token để thử endpoint cần đăng nhập, sau đó chọn **Try it out**. Không cần thêm tiền tố `Bearer` trong ô Authorize. Đặc tả OpenAPI đã gộp có tại [http://localhost:8080/docs/openapi.json](http://localhost:8080/docs/openapi.json); các file YAML riêng nằm trong `docs/openapi/`. Tài liệu không bao gồm endpoint `/internal`.
+
 ## Health
 
 | Method | Đường dẫn | Quyền | Body | Response mẫu (`data`) |
@@ -35,18 +39,22 @@ Ví dụ user trả về có thể bao gồm thêm `createdAt` và `updatedAt`.
 
 ## Courses, units và lessons
 
-Danh sách và chi tiết khóa học chỉ trả nội dung published theo mặc định. Admin có thể truyền `?include_unpublished=true` khi liệt kê khóa học.
+Danh sách và chi tiết khóa học/unit/bài học chỉ trả nội dung published theo mặc định. Các endpoint danh sách nhận `search` tối đa 100 ký tự; admin có thể truyền `include_unpublished=true`. Unit có thể lọc bằng `course_id`, bài học bằng `unit_id`.
 
 | Method | Đường dẫn | Quyền | Body / query | Response mẫu (`data`) |
 |---|---|---|---|---|
-| GET | `/api/courses` | Công khai; token admin tùy chọn | Tùy chọn `include_unpublished=true` hoặc `false` (admin mới được dùng true) | `[{"id":1,"title":"Tiếng Anh cơ bản","language_code":"en","is_published":1}]` |
+| GET | `/api/courses?search=tiếng%20anh` | Công khai; token admin tùy chọn | Tùy chọn `search`, `include_unpublished=true` hoặc `false` (admin mới được dùng true) | `[{"id":1,"title":"Tiếng Anh cơ bản","language_code":"en","is_published":1}]` |
 | GET | `/api/courses/:id` | Công khai; nội dung unpublished chỉ admin | Không | `{"id":1,"title":"Tiếng Anh cơ bản","units":[{"id":1,"title":"Chào hỏi","lessons":[{"id":1,"title":"Chào hỏi cơ bản","order_index":1,"is_published":1}]}]}` |
 | POST | `/api/courses` | Admin | `{"title":"Tiếng Anh cơ bản","language_code":"en","description":"Khóa A1-A2","order_index":1,"is_published":true}` | `{"id":1,"title":"Tiếng Anh cơ bản","language_code":"en","is_published":1}` (201) |
 | PUT | `/api/courses/:id` | Admin | Một hoặc nhiều trường trong body tạo khóa | `{"id":1,"title":"Tiếng Anh cơ bản","is_published":1}` |
 | DELETE | `/api/courses/:id` | Admin | Không | `{"id":"1"}` |
+| GET | `/api/courses/units?course_id=1&search=chào` | Công khai; token admin tùy chọn | Lọc tùy chọn theo course, tiêu đề và `include_unpublished` | `[{"id":1,"course_id":1,"title":"Chào hỏi","order_index":1,"is_published":1}]` |
+| GET | `/api/courses/units/:unitId` | Công khai; nội dung unpublished chỉ admin | Không | `{"id":1,"course_id":1,"title":"Chào hỏi","lessons":[{"id":1,"title":"Chào hỏi cơ bản"}]}` |
 | POST | `/api/courses/:id/units` | Admin | `{"title":"Chào hỏi","order_index":1,"is_published":true}` | `{"id":1,"course_id":1,"title":"Chào hỏi","order_index":1,"is_published":1}` (201) |
 | PUT | `/api/courses/units/:unitId` | Admin | Một hoặc nhiều trường: `title`, `order_index`, `is_published` | `{"id":1,"title":"Chào hỏi","order_index":1,"is_published":1}` |
 | DELETE | `/api/courses/units/:unitId` | Admin | Không | `{"id":"1"}` |
+| GET | `/api/courses/lessons?unit_id=1&search=chào` | Công khai; token admin tùy chọn | Lọc tùy chọn theo unit, tiêu đề và `include_unpublished` | `[{"id":1,"unit_id":1,"title":"Chào hỏi cơ bản","order_index":1,"is_published":1}]` |
+| GET | `/api/courses/lessons/:lessonId` | Công khai; nội dung unpublished chỉ admin | Không | `{"id":1,"unit_id":1,"title":"Xin chào","order_index":1,"is_published":1}` |
 | POST | `/api/courses/units/:unitId/lessons` | Admin | `{"title":"Chào hỏi cơ bản","order_index":1,"is_published":true}` | `{"id":1,"unit_id":1,"title":"Chào hỏi cơ bản","order_index":1,"is_published":1}` (201) |
 | PUT | `/api/courses/lessons/:lessonId` | Admin | Một hoặc nhiều trường: `title`, `order_index`, `is_published` | `{"id":1,"title":"Chào hỏi cơ bản","is_published":1}` |
 | DELETE | `/api/courses/lessons/:lessonId` | Admin | Không | `{"id":"1"}` |
@@ -61,7 +69,7 @@ Learner chỉ nhận lựa chọn hoặc các cặp matching đã xáo trộn, k
 |---|---|---|---|---|
 | GET | `/api/learning/lessons/:lessonId/questions` | Learner hoặc admin | Không | `{"lesson_id":"1","questions":[{"question_id":1,"type":"multiple_choice","question_text":"...","audio_text":null,"options":[{"id":2,"text":"Xin chào"}]}]}` |
 | POST | `/api/learning/lessons/:lessonId/submit` | Learner hoặc admin; cần ít nhất 1 tim | `{"answers":[{"question_id":1,"answer":2},{"question_id":2,"answer":"Hello"},{"question_id":3,"answer":[{"left":"Hello","right":"Xin chào"}]}]}` | `{"lesson_id":"1","results":[{"question_id":1,"correct":true,"correct_answer":{"id":2,"text":"Xin chào"},"explanation":"..."}],"score":100,"correct_count":1,"total_questions":1,"wrong_count":0}` |
-| GET | `/api/learning/questions?lesson_id=1` | Admin | Query `lesson_id` tùy chọn | `[{"id":1,"lesson_id":1,"question_text":"...","type":"multiple_choice","explanation":"...","audio_text":null,"options":[{"id":2,"option_text":"Xin chào","is_correct":true}]}]` |
+| GET | `/api/learning/questions?lesson_id=1&search=hello` | Admin | Query `lesson_id` và `search` tùy chọn; tìm trong question_text, explanation, audio_text | `[{"id":1,"lesson_id":1,"question_text":"...","type":"multiple_choice","explanation":"...","audio_text":null,"options":[{"id":2,"option_text":"Xin chào","is_correct":true}]}]` |
 | GET | `/api/learning/questions/:questionId` | Admin | Không | `{"id":1,"lesson_id":1,"question_text":"...","type":"multiple_choice","options":[{"id":2,"option_text":"Xin chào","is_correct":true}]}` |
 | POST | `/api/learning/questions` | Admin | `{"lesson_id":1,"question_text":"Từ Hello nghĩa là gì?","type":"multiple_choice","explanation":"Hello nghĩa là xin chào.","order_index":1,"options":[{"option_text":"Xin chào","is_correct":true,"order_index":1},{"option_text":"Tạm biệt","is_correct":false,"order_index":2}]}` | `{"id":1,"lesson_id":1,"question_text":"Từ Hello nghĩa là gì?","type":"multiple_choice","explanation":"Hello nghĩa là xin chào.","options":[{"id":1,"option_text":"Xin chào","is_correct":1}]}` (201) |
 | PUT | `/api/learning/questions/:questionId` | Admin | Partial: `lesson_id`, `question_text`, `type`, `explanation`, `audio_text`, `order_index` | `{"id":1,"lesson_id":1,"question_text":"Câu hỏi đã sửa","type":"multiple_choice","options":[]}` |
@@ -83,13 +91,17 @@ Nộp bài phải gửi đúng một câu trả lời cho mỗi câu hỏi trong
 | GET | `/api/progress/me/courses/:courseId` | Learner hoặc admin | Không | `{"course":{"id":1,"title":"Tiếng Anh cơ bản"},"units":[{"id":1,"title":"Chào hỏi","lessons":[{"id":1,"is_completed":true,"score":80,"attempt_count":1,"is_unlocked":true}]}],"progress":{"completed_lessons":1,"total_lessons":18,"progress_percent":6}}` |
 | GET | `/api/progress/leaderboard?period=week` | Learner hoặc admin | `period=week` hoặc `all`, mặc định `all` | `{"period":"week","top":[{"id":12,"name":"Mai","avatar":null,"xp":30,"rank":1}],"current_user":{"id":"12","xp":30,"rank":1}}` |
 | POST | `/api/progress/me/hearts/refill` | Learner hoặc admin | Không hoặc `{"method":"wait"}`; đổi XP: `{"method":"xp"}` | `{"stats":{"xp":70,"streak":3,"hearts":5,"level":1,"seconds_until_next_heart":0},"xp_spent":50}` |
-| GET | `/api/progress/stats` | Admin | Không | `{"total_users":6,"completed_lessons":3,"active_users_7_days":5}` |
-| GET | `/api/progress/achievements` | Admin | Không | `[{"id":1,"name":"first_lesson","title":"Bước khởi đầu","description":"Hoàn thành bài học đầu tiên"}]` |
+| GET | `/api/progress/stats` | Admin | Không | `{"total_users":6,"completed_lessons":3,"active_users_7_days":5,"total_xp":725}` |
+| GET | `/api/progress/stats/timeseries?days=14` | Admin | `days` tùy chọn, số nguyên 1-90, mặc định 14 | `[{"date":"2025-01-02","new_users":2,"completed_lessons":4,"active_users":3}]` |
+| GET | `/api/progress/achievements?search=bài%20học` | Admin | `search` tùy chọn, tối đa 100 ký tự; tìm theo name/title/description | `[{"id":1,"name":"first_lesson","title":"Bước khởi đầu","description":"Hoàn thành bài học đầu tiên"}]` |
+| GET | `/api/progress/achievements/:achievementId` | Admin | Không | `{"id":1,"name":"first_lesson","title":"Bước khởi đầu","description":"Hoàn thành bài học đầu tiên"}` |
 | POST | `/api/progress/achievements` | Admin | `{"name":"new_achievement","title":"Thành tựu mới","description":"Mô tả thành tích"}` (`title` tùy chọn) | `{"id":9,"name":"new_achievement","title":"Thành tựu mới","description":"Mô tả thành tích"}` (201) |
 | PUT | `/api/progress/achievements/:achievementId` | Admin | Một hoặc nhiều trường: `name`, `title`, `description` | `{"id":9,"name":"new_achievement","title":"Thành tựu mới","description":"Mô tả mới"}` |
 | DELETE | `/api/progress/achievements/:achievementId` | Admin | Không | `{"id":"9"}` |
 
 Tim tối đa là 5 và hồi một tim mỗi 30 phút. `method: "wait"` tính và trả tim đã hồi; `method: "xp"` đổi 50 XP lấy một tim. Hết tim hoặc không đủ XP trả HTTP 409. Tiến độ mở khóa theo thứ tự bài: bài kế tiếp mở khi bài ngay trước đã hoàn thành.
+
+`active_users` trong timeseries là số người dùng duy nhất hoàn thành ít nhất một bài học trong ngày đó; hệ thống hiện chưa lưu nhật ký sự kiện hoạt động chi tiết theo ngày.
 
 ## API nội bộ (không qua gateway)
 
