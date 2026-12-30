@@ -11,6 +11,8 @@ const CoursesPage = lazy(() => import('./pages/CoursesPage'));
 const CourseDetailPage = lazy(() => import('./pages/CourseDetailPage'));
 const QuestionsPage = lazy(() => import('./pages/QuestionsPage'));
 const AchievementsPage = lazy(() => import('./pages/AchievementsPage'));
+const QuestsPage = lazy(() => import('./pages/QuestsPage'));
+const QuestionStatsPage = lazy(() => import('./pages/QuestionStatsPage'));
 
 export default function App() {
   const { checkingSession } = useAuth();
@@ -31,6 +33,8 @@ export default function App() {
             <Route path="/courses/:courseId" element={<CourseDetailPage />} />
             <Route path="/questions" element={<QuestionsPage />} />
             <Route path="/achievements" element={<AchievementsPage />} />
+            <Route path="/quests" element={<QuestsPage />} />
+            <Route path="/stats" element={<QuestionStatsPage />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

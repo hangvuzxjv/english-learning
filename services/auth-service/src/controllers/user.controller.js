@@ -88,7 +88,7 @@ async function listUsers(req, res) {
     throw new AppError(400, 'Search must be at most 100 characters');
   }
 
-  const whereClause = search ? 'WHERE email LIKE ? OR display_name LIKE ?' : '';
+  const whereClause = search ? 'WHERE users.email LIKE ? OR users.display_name LIKE ?' : '';
   const searchValue = `%${search}%`;
   const filterValues = search ? [searchValue, searchValue] : [];
   const [countRows] = await pool.execute(
@@ -97,8 +97,12 @@ async function listUsers(req, res) {
   );
   const total = Number(countRows[0].total);
   const [rows] = await pool.execute(
-    `SELECT id, email, display_name, avatar, role, created_at, updated_at
-     FROM users ${whereClause}
+    `SELECT users.id, users.email, users.display_name, users.avatar, users.role, users.is_active,
+            users.created_at, users.updated_at, user_stats.xp, user_stats.gems, user_stats.hearts,
+            user_stats.streak, user_stats.streak_freezes
+     FROM users
+     LEFT JOIN user_stats ON user_stats.user_id = users.id
+     ${whereClause}
      ORDER BY id DESC
      LIMIT ? OFFSET ?`,
     [...filterValues, limit, (page - 1) * limit],
@@ -130,6 +134,29 @@ async function updateUserRole(req, res) {
   res.json({ success: true, data: { user: toPublicUser(user) }, message: 'User role updated' });
 }
 
+async function updateUserStatus(req, res) {
+  const userId = parseUserId(req.params.id);
+  if (typeof req.body.is_active !== 'boolean') {
+    throw new AppError(400, 'is_active must be a boolean');
+  }
+  if (!req.body.is_active && String(req.user.id) === String(userId)) {
+    throw new AppError(403, 'Bạn không thể khóa tài khoản của chính mình.');
+  }
+  const [rows] = await pool.execute(
+    'SELECT id, role FROM users WHERE id = ? LIMIT 1',
+    [userId],
+  );
+  if (!rows.length) {
+    throw new AppError(404, 'User not found');
+  }
+  if (!req.body.is_active && rows[0].role === 'admin') {
+    throw new AppError(403, 'Không thể khóa tài khoản quản trị viên khác.');
+  }
+  await pool.execute('UPDATE users SET is_active = ? WHERE id = ?', [req.body.is_active, userId]);
+  const user = await getUserById(userId);
+  res.json({ success: true, data: { user: toPublicUser(user) }, message: 'User status updated' });
+}
+
 async function deleteUser(req, res) {
   const userId = parseUserId(req.params.id);
   const [result] = await pool.execute('DELETE FROM users WHERE id = ?', [userId]);
@@ -152,5 +179,6 @@ module.exports = {
   changePassword,
   listUsers,
   updateUserRole,
+  updateUserStatus,
   deleteUser,
 };

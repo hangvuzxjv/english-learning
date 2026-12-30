@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <!-- ears -->
+    <ellipse cx="96" cy="232" rx="84" ry="102" fill="#7DB6EA" stroke="#2B4C7E" stroke-width="10"/>
+    <ellipse cx="416" cy="232" rx="84" ry="102" fill="#7DB6EA" stroke="#2B4C7E" stroke-width="10"/>
+    <ellipse cx="102" cy="238" rx="50" ry="68" fill="#F9B8CC"/>
+    <ellipse cx="410" cy="238" rx="50" ry="68" fill="#F9B8CC"/>
+    <!-- head -->
+    <ellipse cx="256" cy="226" rx="150" ry="140" fill="#8CC4F2" stroke="#2B4C7E" stroke-width="10"/>
+    <path d="M150 140 Q190 108 236 104" fill="none" stroke="#C3E1FA" stroke-width="10" opacity=".9"/>
+    <!-- tusks -->
+    <path d="M198 330 Q178 360 188 392 Q206 380 214 346 Z" fill="#fff" stroke="#2B4C7E" stroke-width="8"/>
+    <path d="M314 330 Q334 360 324 392 Q306 380 298 346 Z" fill="#fff" stroke="#2B4C7E" stroke-width="8"/>
+    <!-- trunk: outline then fill -->
+    <path d="M256 236 C256 330 246 392 262 418 C274 438 308 430 306 402" fill="none" stroke="#2B4C7E" stroke-width="86"/>
+    <path d="M256 236 C256 330 246 392 262 418 C274 438 308 430 306 402" fill="none" stroke="#8CC4F2" stroke-width="66"/>
+    <path d="M232 300 Q256 312 280 300 M232 336 Q256 348 280 336 M234 372 Q256 384 276 372" fill="none" stroke="#5E9AD0" stroke-width="6"/>
+    <circle cx="296" cy="412" r="4" fill="#2B4C7E"/>
+    <!-- eyes -->
+    <ellipse cx="200" cy="206" rx="19" ry="25" fill="#1F3558"/>
+    <ellipse cx="312" cy="206" rx="19" ry="25" fill="#1F3558"/>
+    <circle cx="207" cy="197" r="7" fill="#fff"/>
+    <circle cx="319" cy="197" r="7" fill="#fff"/>
+    <circle cx="195" cy="215" r="3" fill="#fff"/>
+    <circle cx="307" cy="215" r="3" fill="#fff"/>
+    <!-- brows -->
+    <path d="M176 168 Q200 152 224 166 M288 166 Q312 152 336 168" fill="none" stroke="#2B4C7E" stroke-width="8"/>
+    <!-- cheeks -->
+    <ellipse cx="160" cy="272" rx="26" ry="15" fill="#F58BAE" opacity=".55"/>
+    <ellipse cx="352" cy="272" rx="26" ry="15" fill="#F58BAE" opacity=".55"/>
+  </g>
+</svg>

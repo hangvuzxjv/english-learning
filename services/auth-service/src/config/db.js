@@ -17,7 +17,7 @@ async function ensureSchema() {
      FROM information_schema.COLUMNS
      WHERE TABLE_SCHEMA = DATABASE()
        AND TABLE_NAME = 'users'
-       AND COLUMN_NAME IN ('role', 'avatar')`,
+       AND COLUMN_NAME IN ('role', 'avatar', 'is_active')`,
   );
   const existingColumns = new Set(columns.map((column) => column.COLUMN_NAME));
 
@@ -28,6 +28,9 @@ async function ensureSchema() {
   }
   if (!existingColumns.has('avatar')) {
     await pool.query('ALTER TABLE users ADD COLUMN avatar VARCHAR(500) NULL AFTER role');
+  }
+  if (!existingColumns.has('is_active')) {
+    await pool.query('ALTER TABLE users ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER avatar');
   }
 }
 

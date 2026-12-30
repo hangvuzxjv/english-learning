@@ -37,7 +37,7 @@ function validateName(name) {
 
 async function getUserById(id) {
   const [rows] = await pool.execute(
-    `SELECT id, email, display_name, avatar, role, created_at, updated_at
+    `SELECT id, email, display_name, avatar, role, is_active, created_at, updated_at
      FROM users WHERE id = ? LIMIT 1`,
     [id],
   );
@@ -94,13 +94,16 @@ async function login(req, res) {
   }
 
   const [rows] = await pool.execute(
-    `SELECT id, email, password_hash, display_name, avatar, role, created_at, updated_at
+    `SELECT id, email, password_hash, display_name, avatar, role, is_active, created_at, updated_at
      FROM users WHERE email = ? LIMIT 1`,
     [email],
   );
   const userRow = rows[0];
   if (!userRow || !(await bcrypt.compare(req.body.password, userRow.password_hash))) {
     throw new AppError(401, 'Invalid email or password');
+  }
+  if (!userRow.is_active) {
+    throw new AppError(403, 'Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên.');
   }
 
   const accessToken = jwt.sign(

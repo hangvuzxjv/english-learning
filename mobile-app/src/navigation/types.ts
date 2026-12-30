@@ -6,6 +6,7 @@ export type RootStackParamList = {
     courseId: string;
     lessonId: string;
     lessonTitle: string;
+    isReview?: boolean;
   };
   Result: {
     result: LessonResult;
@@ -15,10 +16,12 @@ export type RootStackParamList = {
     questionLabels: { id: string; text: string }[];
   };
   Hearts: undefined;
+  Shop: undefined;
 };
 
 export type AppTabParamList = {
   Learn: undefined;
+  Quests: undefined;
   Leaderboard: undefined;
   Profile: undefined;
 };

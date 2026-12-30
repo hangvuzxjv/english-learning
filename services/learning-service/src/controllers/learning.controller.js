@@ -50,6 +50,11 @@ async function loadLessonQuestions(lessonId) {
     throw new AppError(409, 'Lesson has no questions');
   }
 
+  return attachQuestionOptions(questions);
+}
+
+async function attachQuestionOptions(questions) {
+  if (!questions.length) return questions;
   const questionIds = questions.map((question) => question.id);
   const [options] = await pool.query(
     `SELECT id, question_id, option_text, is_correct, match_left, match_right, order_index
@@ -66,6 +71,100 @@ async function loadLessonQuestions(lessonId) {
     question.options = optionsByQuestion.get(String(question.id));
   }
   return questions;
+}
+
+async function persistReviewAnswers(userId, results) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    for (const result of results) {
+      await connection.execute(
+        'INSERT INTO question_attempts (user_id, question_id, is_correct) VALUES (?, ?, ?)',
+        [userId, result.question_id, result.correct],
+      );
+      if (result.correct) {
+        await connection.execute(
+          `UPDATE user_wrong_questions
+           SET resolved = 1
+           WHERE user_id = ? AND question_id = ?`,
+          [userId, result.question_id],
+        );
+      } else {
+        await connection.execute(
+          `INSERT INTO user_wrong_questions
+             (user_id, question_id, wrong_count, last_wrong_at, resolved)
+           VALUES (?, ?, 1, CURRENT_TIMESTAMP, 0)
+           ON DUPLICATE KEY UPDATE
+             wrong_count = wrong_count + 1,
+             last_wrong_at = CURRENT_TIMESTAMP,
+             resolved = 0`,
+          [userId, result.question_id],
+        );
+      }
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+async function getQuestionStatistics(req, res) {
+  const [topWrong] = await pool.query(
+    `SELECT questions.id AS question_id, questions.lesson_id, questions.question_text,
+            questions.\`type\`, lessons.title AS lesson_title,
+            courses.id AS course_id, courses.title AS course_title,
+            COUNT(*) AS attempts,
+            SUM(CASE WHEN question_attempts.is_correct = 0 THEN 1 ELSE 0 END) AS wrong_count,
+            ROUND(100 * SUM(CASE WHEN question_attempts.is_correct = 0 THEN 1 ELSE 0 END) / COUNT(*), 1) AS wrong_rate
+     FROM question_attempts
+     JOIN questions ON questions.id = question_attempts.question_id
+     JOIN lessons ON lessons.id = questions.lesson_id
+     JOIN units ON units.id = lessons.unit_id
+     JOIN courses ON courses.id = units.course_id
+     GROUP BY questions.id, questions.lesson_id, questions.question_text, questions.\`type\`,
+              lessons.title, courses.id, courses.title
+     HAVING wrong_count > 0
+     ORDER BY wrong_count DESC, wrong_rate DESC, questions.id ASC
+     LIMIT 10`,
+  );
+  const [lessonAccuracy] = await pool.query(
+    `SELECT lessons.id AS lesson_id, lessons.title AS lesson_title,
+            units.title AS unit_title, courses.title AS course_title,
+            COUNT(question_attempts.id) AS attempts,
+            COALESCE(SUM(question_attempts.is_correct), 0) AS correct_count,
+            CASE WHEN COUNT(question_attempts.id) = 0 THEN 0
+                 ELSE ROUND(100 * SUM(question_attempts.is_correct) / COUNT(question_attempts.id), 1)
+            END AS accuracy
+     FROM lessons
+     JOIN units ON units.id = lessons.unit_id
+     JOIN courses ON courses.id = units.course_id
+     LEFT JOIN questions ON questions.lesson_id = lessons.id
+     LEFT JOIN question_attempts ON question_attempts.question_id = questions.id
+     GROUP BY lessons.id, lessons.title, units.id, units.title, units.order_index,
+              courses.id, courses.title, courses.order_index, lessons.order_index
+     ORDER BY courses.order_index, units.order_index, lessons.order_index, lessons.id`,
+  );
+  res.json({
+    success: true,
+    data: {
+      top_wrong_questions: topWrong.map((row) => ({
+        ...row,
+        attempts: Number(row.attempts),
+        wrong_count: Number(row.wrong_count),
+        wrong_rate: Number(row.wrong_rate),
+      })),
+      lesson_accuracy: lessonAccuracy.map((row) => ({
+        ...row,
+        attempts: Number(row.attempts),
+        correct_count: Number(row.correct_count),
+        accuracy: Number(row.accuracy),
+      })),
+    },
+    message: 'Question statistics retrieved',
+  });
 }
 
 function formatLearnerQuestion(question) {
@@ -171,6 +270,41 @@ function isCorrectAnswer(question, answer, correctAnswer) {
   );
 }
 
+function gradeQuestions(questions, answers) {
+  if (!Array.isArray(answers) || answers.length !== questions.length || answers.length === 0) {
+    throw new AppError(400, 'answers must contain one answer for every question');
+  }
+
+  const answersById = new Map();
+  for (const item of answers) {
+    if (!item || item.question_id === undefined) {
+      throw new AppError(400, 'Each answer requires question_id and answer');
+    }
+    const questionId = parseId(item.question_id, 'question_id');
+    if (answersById.has(questionId)) {
+      throw new AppError(400, 'Duplicate question_id in answers');
+    }
+    answersById.set(questionId, item.answer);
+  }
+
+  const questionIds = new Set(questions.map((question) => String(question.id)));
+  if (answersById.size !== questions.length || [...answersById.keys()].some((questionId) => !questionIds.has(questionId))) {
+    throw new AppError(400, 'answers must match the requested questions');
+  }
+
+  return questions.map((question) => {
+    const answer = answersById.get(String(question.id));
+    validateAnswerShape(question, answer);
+    const correctAnswer = getCorrectAnswer(question);
+    return {
+      question_id: question.id,
+      correct: isCorrectAnswer(question, answer, correctAnswer),
+      correct_answer: correctAnswer,
+      explanation: question.explanation,
+    };
+  });
+}
+
 async function getLessonQuestions(req, res) {
   const lessonId = parseId(req.params.lessonId, 'Lesson id');
   await assertLessonAccessible(lessonId, req.user);
@@ -215,43 +349,11 @@ async function submitLesson(req, res) {
   }
 
   const questions = await loadLessonQuestions(lessonId);
-  const answers = req.body.answers;
-  if (!Array.isArray(answers) || answers.length !== questions.length) {
-    throw new AppError(400, 'answers must contain one answer for every question');
-  }
-
-  const answersById = new Map();
-  for (const item of answers) {
-    if (!item || item.question_id === undefined) {
-      throw new AppError(400, 'Each answer requires question_id and answer');
-    }
-    const questionId = parseId(item.question_id, 'question_id');
-    if (answersById.has(questionId)) {
-      throw new AppError(400, 'Duplicate question_id in answers');
-    }
-    answersById.set(questionId, item.answer);
-  }
-
-  const questionIds = new Set(questions.map((question) => String(question.id)));
-  if ([...answersById.keys()].some((questionId) => !questionIds.has(questionId))) {
-    throw new AppError(400, 'answers contains a question outside this lesson');
-  }
-
-  const results = questions.map((question) => {
-    const questionId = String(question.id);
-    const answer = answersById.get(questionId);
-    validateAnswerShape(question, answer);
-    const correctAnswer = getCorrectAnswer(question);
-    return {
-      question_id: question.id,
-      correct: isCorrectAnswer(question, answer, correctAnswer),
-      correct_answer: correctAnswer,
-      explanation: question.explanation,
-    };
-  });
+  const results = gradeQuestions(questions, req.body.answers);
   const correctCount = results.filter((result) => result.correct).length;
   const wrongCount = results.length - correctCount;
   const score = Math.round((correctCount / results.length) * 100);
+  await persistReviewAnswers(req.user.id, results);
 
   try {
     const progressUrl = process.env.PROGRESS_SERVICE_URL || 'http://progress-service:3004';
@@ -290,4 +392,124 @@ async function submitLesson(req, res) {
   });
 }
 
-module.exports = { getLessonQuestions, submitLesson };
+async function getReviewCount(req, res) {
+  const [[row]] = await pool.execute(
+    `SELECT COUNT(*) AS count
+     FROM user_wrong_questions
+     WHERE user_id = ? AND resolved = 0`,
+    [req.user.id],
+  );
+  res.json({
+    success: true,
+    data: { count: Number(row.count) },
+    message: 'Review count retrieved',
+  });
+}
+
+async function getReviewQuestions(req, res) {
+  const limit = req.query.limit === undefined ? 10 : Number(req.query.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new AppError(400, 'limit must be an integer between 1 and 50');
+  }
+  const [[countRow]] = await pool.execute(
+    `SELECT COUNT(*) AS count
+     FROM user_wrong_questions
+     WHERE user_id = ? AND resolved = 0`,
+    [req.user.id],
+  );
+  const [questions] = await pool.execute(
+    `SELECT questions.id, questions.lesson_id, questions.question_text, questions.\`type\`,
+            questions.explanation, questions.audio_text, questions.order_index
+     FROM user_wrong_questions
+     JOIN questions ON questions.id = user_wrong_questions.question_id
+     WHERE user_wrong_questions.user_id = ? AND user_wrong_questions.resolved = 0
+     ORDER BY RAND()
+     LIMIT ?`,
+    [req.user.id, limit],
+  );
+  await attachQuestionOptions(questions);
+  for (const question of questions) getCorrectAnswer(question);
+  res.json({
+    success: true,
+    data: {
+      count: Number(countRow.count),
+      questions: shuffle(questions).map(formatLearnerQuestion),
+    },
+    message: 'Review questions retrieved',
+  });
+}
+
+async function submitReview(req, res) {
+  const answers = req.body.answers;
+  if (!Array.isArray(answers) || answers.length === 0) {
+    throw new AppError(400, 'answers must contain at least one answer');
+  }
+  const questionIds = answers.map((item) => {
+    if (!item || item.question_id === undefined) {
+      throw new AppError(400, 'Each answer requires question_id and answer');
+    }
+    return parseId(item.question_id, 'question_id');
+  });
+  if (new Set(questionIds).size !== questionIds.length) {
+    throw new AppError(400, 'Duplicate question_id in answers');
+  }
+  const [questions] = await pool.query(
+    `SELECT questions.id, questions.lesson_id, questions.question_text, questions.\`type\`,
+            questions.explanation, questions.audio_text, questions.order_index
+     FROM user_wrong_questions
+     JOIN questions ON questions.id = user_wrong_questions.question_id
+     WHERE user_wrong_questions.user_id = ?
+       AND user_wrong_questions.resolved = 0
+       AND user_wrong_questions.question_id IN (${questionIds.map(() => '?').join(',')})`,
+    [req.user.id, ...questionIds],
+  );
+  if (questions.length !== questionIds.length) {
+    throw new AppError(400, 'answers must refer to unresolved questions for this user');
+  }
+  await attachQuestionOptions(questions);
+  const results = gradeQuestions(questions, answers);
+  const correctCount = results.filter((result) => result.correct).length;
+  const wrongCount = results.length - correctCount;
+  const score = Math.round((correctCount / results.length) * 100);
+  await persistReviewAnswers(req.user.id, results);
+
+  try {
+    const progressUrl = process.env.PROGRESS_SERVICE_URL || 'http://progress-service:3004';
+    const response = await fetch(`${progressUrl}/internal/review-completed`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-internal-token': process.env.INTERNAL_SERVICE_TOKEN || '',
+      },
+      body: JSON.stringify({ user_id: req.user.id, correct_count: correctCount }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) {
+      throw new Error(`Progress service returned HTTP ${response.status}`);
+    }
+  } catch (error) {
+    console.error('Progress service review notification failed:', error.message);
+  }
+
+  res.json({
+    success: true,
+    data: {
+      lesson_id: 'review',
+      results,
+      score,
+      correct_count: correctCount,
+      total_questions: results.length,
+      wrong_count: wrongCount,
+    },
+    message: 'Review submitted',
+  });
+}
+
+module.exports = {
+  getLessonQuestions,
+  submitLesson,
+  getReviewCount,
+  getReviewQuestions,
+  submitReview,
+  getQuestionStatistics,
+};

@@ -12,9 +12,25 @@ export type ProgressStats = {
   xp: number;
   streak: number;
   hearts: number;
+  gems: number;
+  streak_freezes: number;
   level: number;
   seconds_until_next_heart: number;
   achievements: Achievement[];
+};
+
+export type DailyGoalProgress = {
+  goal: number;
+  xp_today: number;
+  percent: number;
+  completed: boolean;
+  streak: number;
+};
+
+export type MonthlyActivity = {
+  month: string;
+  activities: { date: string; xp_earned: number }[];
+  current_streak: number;
 };
 
 export type Achievement = {
@@ -83,4 +99,50 @@ export type LeaderboardEntry = {
   avatar: string | null;
   xp: number;
   rank: number;
+};
+
+export type QuestPeriod = 'weekly' | 'monthly';
+export type QuestChest = 'bronze' | 'silver' | 'gold';
+export type QuestStatus = 'in_progress' | 'completed' | 'claimed';
+
+export type Quest = {
+  id: string | number;
+  code: string;
+  title: string;
+  description: string;
+  period: QuestPeriod;
+  metric: string;
+  target: number;
+  chest: QuestChest;
+  progress: number;
+  completed_at: string | null;
+  claimed_at: string | null;
+  status: QuestStatus;
+};
+
+export type QuestList = {
+  period: QuestPeriod;
+  period_key: string;
+  seconds_remaining: number;
+  quests: Quest[];
+  bonus_chest: {
+    chest: QuestChest;
+    eligible: boolean;
+    claimed_at: string | null;
+    status: QuestStatus;
+  };
+};
+
+export type QuestReward = {
+  type: 'gems' | 'xp' | 'hearts' | 'streak_freeze';
+  amount: number;
+};
+
+export type ShopItem = {
+  code: 'heart' | 'heart_full' | 'streak_freeze';
+  title: string;
+  description: string;
+  cost_gems: number;
+  owned?: number;
+  available: boolean;
 };

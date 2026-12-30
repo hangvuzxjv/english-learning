@@ -5,17 +5,26 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
     "assetBundlePatterns": [
       "**/*"
     ],
     "android": {
       "package": "com.englishlearning.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#58CC02"
+      },
       "permissions": [
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
-      "bundler": "metro"
+      "bundler": "metro",
+      "name": "English Learning",
+      "shortName": "English Learning",
+      "themeColor": "#58CC02",
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
@@ -25,7 +34,9 @@
         "expo-splash-screen",
         {
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#58CC02",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 240
         }
       ],
       [

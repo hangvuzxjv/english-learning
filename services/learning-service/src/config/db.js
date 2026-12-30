@@ -74,6 +74,20 @@ async function ensureSchema() {
 
   await ensureIndex('questions', 'idx_questions_lesson_order', 'lesson_id, order_index');
   await ensureIndex('question_options', 'idx_question_options_question_order', 'question_id, order_index');
+  await pool.query(
+    `CREATE TABLE IF NOT EXISTS question_attempts (
+       id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+       user_id BIGINT UNSIGNED NOT NULL,
+       question_id BIGINT UNSIGNED NOT NULL,
+       is_correct TINYINT(1) NOT NULL,
+       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+       PRIMARY KEY (id),
+       KEY idx_question_attempts_question_created (question_id, created_at),
+       KEY idx_question_attempts_user_created (user_id, created_at),
+       CONSTRAINT fk_question_attempts_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+       CONSTRAINT fk_question_attempts_question FOREIGN KEY (question_id) REFERENCES questions (id) ON DELETE CASCADE
+     ) ENGINE=InnoDB`,
+  );
 }
 
 module.exports = { pool, ensureSchema };

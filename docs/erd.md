@@ -1,6 +1,6 @@
 # Entity Relationship Diagram
 
-Sơ đồ thể hiện 11 bảng trong `database/init.sql`, bao gồm `xp_history` dùng để tính XP leaderboard theo tuần.
+Sơ đồ thể hiện các bảng nội dung, tiến độ, nhiệm vụ định kỳ, rương quà và lịch sử mua hàng trong `database/init.sql`.
 
 ```mermaid
 erDiagram
@@ -11,6 +11,7 @@ erDiagram
     VARCHAR display_name
     VARCHAR role
     VARCHAR avatar
+    TINYINT is_active
     TIMESTAMP created_at
     TIMESTAMP updated_at
   }
@@ -79,7 +80,11 @@ erDiagram
     BIGINT user_id PK, FK
     INT xp
     INT streak
-    TINYINT hearts
+    SMALLINT hearts
+    INT daily_goal_xp
+    INT gems
+    INT gems_earned
+    TINYINT streak_freezes
     TIMESTAMP hearts_updated_at
     DATE last_activity_date
     TIMESTAMP created_at
@@ -107,6 +112,66 @@ erDiagram
     TIMESTAMP created_at
     TIMESTAMP updated_at
   }
+  user_daily_activity {
+    BIGINT user_id PK, FK
+    DATE activity_date PK
+    INT xp_earned
+    INT lessons_completed
+  }
+  user_wrong_questions {
+    BIGINT user_id PK, FK
+    BIGINT question_id PK, FK
+    INT wrong_count
+    TIMESTAMP last_wrong_at
+    TINYINT resolved
+  }
+  question_attempts {
+    BIGINT id PK
+    BIGINT user_id FK
+    BIGINT question_id FK
+    TINYINT is_correct
+    TIMESTAMP created_at
+  }
+  quests {
+    BIGINT id PK
+    VARCHAR code UK
+    VARCHAR title
+    VARCHAR description
+    ENUM period
+    ENUM metric
+    INT target
+    ENUM chest
+    TINYINT is_active
+  }
+  user_quests {
+    BIGINT user_id PK, FK
+    BIGINT quest_id PK, FK
+    VARCHAR period_key PK
+    INT progress
+    TIMESTAMP completed_at
+    TIMESTAMP claimed_at
+  }
+  user_period_bonus {
+    BIGINT user_id PK, FK
+    ENUM period PK
+    VARCHAR period_key PK
+    TIMESTAMP claimed_at
+  }
+  user_purchases {
+    BIGINT id PK
+    BIGINT user_id FK
+    VARCHAR item_code
+    INT cost_gems
+    TIMESTAMP created_at
+  }
+  admin_action_logs {
+    BIGINT id PK
+    BIGINT admin_id FK
+    BIGINT target_user_id FK
+    VARCHAR action_type
+    JSON details_json
+    TIMESTAMP created_at
+  }
 
   courses ||--o{ units : contains
   units ||--o{ lessons : contains
@@ -118,6 +183,19 @@ erDiagram
   users ||--o{ xp_history : records
   users ||--o{ user_achievements : earns
   achievements ||--o{ user_achievements : awarded_as
+  users ||--o{ user_daily_activity : studies_on
+  users ||--o{ user_wrong_questions : reviews
+  questions ||--o{ user_wrong_questions : marked_wrong
+  users ||--o{ question_attempts : answers
+  questions ||--o{ question_attempts : attempted
+  quests ||--o{ user_quests : progressed
+  users ||--o{ user_quests : completes
+  users ||--o{ user_period_bonus : claims
+  users ||--o{ user_purchases : buys
+  users ||--o{ admin_action_logs : receives_grant
+  users ||--o{ admin_action_logs : performs_admin_action
 ```
 
 Các quan hệ nội dung và người dùng dùng khóa ngoại InnoDB. Xóa user hoặc bản ghi cha sẽ cascade tới các bản ghi phụ thuộc. `user_progress` có unique key theo `(user_id, lesson_id)`; `user_achievements` có khóa chính ghép `(user_id, achievement_id)`.
+
+`user_quests` khóa theo `(user_id, quest_id, period_key)` để tiến độ được tách riêng theo kỳ. `period_key` dùng tuần ISO `YYYY-Www` hoặc tháng `YYYY-MM`, tính theo `Asia/Ho_Chi_Minh`; `user_period_bonus` giới hạn một rương thưởng mỗi người mỗi kỳ.

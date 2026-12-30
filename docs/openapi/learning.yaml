@@ -102,6 +102,96 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/review:
+    get:
+      tags: [Lessons]
+      summary: Lấy câu hỏi cần ôn tập
+      description: Lấy ngẫu nhiên các câu người dùng từng trả lời sai và chưa giải quyết. Không trả đáp án đúng; bài ôn tập không tiêu hao tim.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+          description: Số câu tối đa trả về.
+      responses:
+        '200':
+          description: Câu hỏi ngẫu nhiên và tổng số câu còn cần ôn
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Envelope' }
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ReviewQuestions' }
+              example:
+                success: true
+                data:
+                  count: 4
+                  questions:
+                    - { question_id: 21, type: multiple_choice, question_text: What does hello mean?, audio_text: null, options: [{ id: 8, text: Xin chào }, { id: 9, text: Tạm biệt }] }
+                message: Review questions retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/review/count:
+    get:
+      tags: [Lessons]
+      summary: Đếm câu hỏi chưa ôn xong
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Số câu hỏi chưa được trả lời đúng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Envelope' }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [count]
+                        properties:
+                          count: { type: integer, minimum: 0 }
+              example: { success: true, data: { count: 4 }, message: Review count retrieved }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/review/submit:
+    post:
+      tags: [Lessons]
+      summary: Nộp câu trả lời ôn tập
+      description: Chấm các câu chưa giải quyết; câu đúng được đánh dấu đã ôn. Không kiểm tra hoặc trừ tim. Câu sai tiếp tục nằm trong danh sách ôn tập.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubmitLessonRequest' }
+            example:
+              answers:
+                - { question_id: 21, answer: 8 }
+                - { question_id: 22, answer: Good morning }
+      responses:
+        '200':
+          description: Kết quả chấm ôn tập
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SubmitResultEnvelope' }
+              example:
+                success: true
+                data:
+                  lesson_id: review
+                  results:
+                    - { question_id: 21, correct: true, correct_answer: { id: 8, text: Xin chào }, explanation: Hello nghĩa là xin chào. }
+                  score: 100
+                  correct_count: 1
+                  total_questions: 1
+                  wrong_count: 0
+                message: Review submitted
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
   /api/learning/questions:
     get:
       tags: [Questions]
@@ -194,6 +284,27 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/learning/stats/questions:
+    get:
+      tags: [Questions]
+      summary: Thống kê lỗi câu hỏi và độ chính xác từng bài (admin)
+      description: Chỉ admin. Lưu một lượt cho mỗi câu trả lời khi nộp bài hoặc bài ôn tập.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Top 10 câu trả lời sai nhiều nhất và tỷ lệ đúng của mỗi bài học.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionStatsEnvelope' }
+              example:
+                success: true
+                data:
+                  top_wrong_questions: [{ question_id: 7, lesson_id: 3, course_id: 1, course_title: Tiếng Anh cơ bản, lesson_title: Chào hỏi, question_text: What does hello mean?, type: multiple_choice, attempts: 20, wrong_count: 8, wrong_rate: 40 }]
+                  lesson_accuracy: [{ lesson_id: 3, lesson_title: Chào hỏi, unit_title: Chào hỏi, course_title: Tiếng Anh cơ bản, attempts: 60, correct_count: 48, accuracy: 80 }]
+                message: Question statistics retrieved
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/ServerError' }
   /api/learning/questions/{questionId}:
     get:
@@ -442,6 +553,12 @@ components:
           properties:
             lesson_id: { type: string }
             questions: { type: array, items: { $ref: '#/components/schemas/LearnerQuestion' } }
+    ReviewQuestions:
+      type: object
+      required: [count, questions]
+      properties:
+        count: { type: integer, minimum: 0 }
+        questions: { type: array, items: { $ref: '#/components/schemas/LearnerQuestion' } }
     MatchPair:
       type: object
       required: [left, right]
@@ -532,6 +649,41 @@ components:
         - { $ref: '#/components/schemas/Envelope' }
       properties:
         data: { $ref: '#/components/schemas/AdminQuestion' }
+    QuestionStatsEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            top_wrong_questions:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                properties:
+                  question_id: { type: integer, format: int64 }
+                  lesson_id: { type: integer, format: int64 }
+                  course_id: { type: integer, format: int64 }
+                  course_title: { type: string }
+                  lesson_title: { type: string }
+                  question_text: { type: string }
+                  type: { $ref: '#/components/schemas/QuestionType' }
+                  attempts: { type: integer, minimum: 0 }
+                  wrong_count: { type: integer, minimum: 0 }
+                  wrong_rate: { type: number, minimum: 0, maximum: 100 }
+            lesson_accuracy:
+              type: array
+              items:
+                type: object
+                properties:
+                  lesson_id: { type: integer, format: int64 }
+                  lesson_title: { type: string }
+                  unit_title: { type: string }
+                  course_title: { type: string }
+                  attempts: { type: integer, minimum: 0 }
+                  correct_count: { type: integer, minimum: 0 }
+                  accuracy: { type: number, minimum: 0, maximum: 100 }
     OptionListEnvelope:
       allOf:
         - { $ref: '#/components/schemas/Envelope' }

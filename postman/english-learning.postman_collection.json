@@ -45,10 +45,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "for (const key of [\"token\", \"adminToken\", \"courseId\", \"unitId\", \"lessonId\", \"questionId\", \"optionId\", \"achievementId\", \"userId\", \"seedCourseId\", \"seedLessonId\", \"registrationEmail\"]) pm.environment.unset(key);",
+                  "for (const key of [\"token\", \"adminToken\", \"courseId\", \"unitId\", \"lessonId\", \"questionId\", \"optionId\", \"achievementId\", \"questId\", \"userId\", \"seedCourseId\", \"seedLessonId\", \"seedQuestId\", \"weeklyPeriodKey\", \"monthlyPeriodKey\", \"registrationEmail\", \"reviewWrongAnswer\", \"reviewHeartsBefore\", \"reviewXpBefore\", \"reviewXpAwardExpected\"]) pm.environment.unset(key);",
                   "const runStamp = String(Date.now()); pm.environment.set(\"runStamp\", runStamp);",
                   "pm.environment.set(\"wrongPassword\", \"wrong-\" + runStamp + \"-NeverValid!\");",
-                  "pm.environment.set(\"questionAnswerMap\", \"{}\"); pm.environment.set(\"lessonAnswers\", \"[]\");"
+                  "pm.environment.set(\"questionAnswerMap\", \"{}\"); pm.environment.set(\"lessonAnswers\", \"[]\");",
+                  "const now = new Date(); pm.environment.set(\"currentMonth\", now.getFullYear() + \"-\" + String(now.getMonth() + 1).padStart(2, \"0\"));",
+                  "pm.environment.set(\"reviewAnswerMap\", \"{}\"); pm.environment.set(\"reviewAnswers\", \"[]\");"
                 ]
               }
             }
@@ -437,6 +439,117 @@
               }
             }
           ]
+        },
+        {
+          "name": "Xem hồ sơ chi tiết tài khoản",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/progress/users/{{userId}}/overview",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+            "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+            "pm.test(\"hồ sơ có tiến độ và tài khoản\", function () { pm.expect(pm.response.json().data.user.id).to.eql(Number(pm.environment.get(\"userId\"))); pm.expect(pm.response.json().data).to.have.property(\"activity\"); pm.expect(pm.response.json().data).to.have.property(\"quests\"); });"
+          ] } }]
+        },
+        {
+          "name": "Tặng XP, kim cương và tim",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/progress/users/{{userId}}/grant",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "body": { "mode": "raw", "raw": "{\n  \"xp\": 10,\n  \"gems\": 25,\n  \"hearts\": 1\n}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+            "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+            "pm.test(\"đã ghi nhận phần thưởng\", function () { pm.expect(pm.response.json().data.granted).to.eql({ xp: 10, gems: 25, hearts: 1 }); });"
+          ] } }]
+        },
+        {
+          "name": "Khóa tài khoản learner do collection tạo",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/users/{{userId}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "body": { "mode": "raw", "raw": "{\n  \"is_active\": false\n}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+            "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+            "pm.test(\"tài khoản đã khóa\", function () { pm.expect(pm.response.json().data.user.is_active).to.eql(false); });"
+          ] } }]
+        },
+        {
+          "name": "Token learner bị từ chối khi tài khoản khóa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/me",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });",
+            "pm.test(\"success false\", function () { pm.expect(pm.response.json().success).to.eql(false); });"
+          ] } }]
+        },
+        {
+          "name": "Đăng nhập learner bị từ chối khi tài khoản khóa",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": { "type": "noauth" },
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{registrationEmail}}\",\n  \"password\": \"{{learnerPassword}}\"\n}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"HTTP 403\", function () { pm.response.to.have.status(403); });",
+            "pm.test(\"success false\", function () { pm.expect(pm.response.json().success).to.eql(false); });"
+          ] } }]
+        },
+        {
+          "name": "Mở khóa tài khoản learner do collection tạo",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/auth/users/{{userId}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+            },
+            "body": { "mode": "raw", "raw": "{\n  \"is_active\": true\n}", "options": { "raw": { "language": "json" } } }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+            "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+            "pm.test(\"tài khoản đã mở khóa\", function () { pm.expect(pm.response.json().data.user.is_active).to.eql(true); });"
+          ] } }]
+        },
+        {
+          "name": "Token learner hoạt động lại sau khi mở khóa",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/me",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+            "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });"
+          ] } }]
         },
         {
           "name": "Đổi vai trò người dùng",
@@ -1260,7 +1373,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });"
+                  "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                  "const question = pm.response.json().data;",
+                  "const options = question.options || [];",
+                  "const correct = options.find(function (option) { return Boolean(option.is_correct); });",
+                  "const wrong = options.find(function (option) { return !Boolean(option.is_correct); });",
+                  "pm.test(\"câu hỏi có đáp án sai để tự kiểm thử review\", function () { pm.expect(correct).to.be.ok; pm.expect(wrong).to.be.ok; });",
+                  "pm.environment.set(\"reviewAnswerMap\", JSON.stringify({ [String(question.id)]: correct.id }));",
+                  "pm.environment.set(\"reviewWrongAnswer\", String(wrong.id));"
                 ]
               }
             }
@@ -1572,20 +1692,273 @@
               ]
             }
           },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });"
-                ]
+            "event": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                    "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });"
+                  ]
+                }
               }
+            ]
+          },
+            {
+              "name": "Tạo câu sai để kiểm tra ôn tập",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/learning/lessons/{{lessonId}}/submit",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"answers\": [{ \"question_id\": \"{{questionId}}\", \"answer\": {{reviewWrongAnswer}} }]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"đã ghi nhận câu sai do collection tạo\", function () { pm.expect(pm.response.json().data.wrong_count).to.eql(1); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lấy XP và tim trước ôn tập",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/me",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.environment.set(\"reviewHeartsBefore\", String(pm.response.json().data.hearts));",
+                      "pm.environment.set(\"reviewXpBefore\", String(pm.response.json().data.xp));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Đếm câu cần ôn",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/learning/review/count",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"có câu sai do collection tạo\", function () { pm.expect(pm.response.json().data.count).to.be.greaterThan(0); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Lấy câu hỏi ôn tập",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/learning/review?limit=10",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "var reviewData = pm.response.json().data;",
+                      "const answerMap = JSON.parse(pm.environment.get(\"reviewAnswerMap\") || \"{}\");",
+                      "const answers = reviewData.questions.map(function (question) { return { question_id: question.question_id, answer: answerMap[String(question.question_id)] }; });",
+                      "pm.test(\"không tiết lộ đáp án đúng\", function () { pm.expect(reviewData.questions.length).to.be.greaterThan(0); pm.expect(reviewData.questions.every(function (question) { return (question.options || []).every(function (option) { return !Object.prototype.hasOwnProperty.call(option, \"is_correct\"); }); })).to.eql(true); });",
+                      "pm.test(\"có đáp án được dựng từ câu hỏi do collection tạo\", function () { pm.expect(answers.every(function (answer) { return answer.answer !== undefined; })).to.eql(true); });",
+                      "pm.environment.set(\"reviewAnswers\", JSON.stringify(answers));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Nộp bài ôn tập",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/api/learning/review/submit",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"answers\": {{reviewAnswers}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"câu ôn tập được chấm đúng\", function () { pm.expect(pm.response.json().data.correct_count).to.be.greaterThan(0); });",
+                      "pm.environment.set(\"reviewXpAwardExpected\", String(Math.min(pm.response.json().data.correct_count * 2, 20)));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Xác nhận XP và tim sau ôn tập",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/me",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"ôn tập không mất tim\", function () { pm.expect(pm.response.json().data.hearts).to.eql(Number(pm.environment.get(\"reviewHeartsBefore\"))); });",
+                      "pm.test(\"XP ôn tập được cộng theo câu đúng\", function () { pm.expect(pm.response.json().data.xp).to.eql(Number(pm.environment.get(\"reviewXpBefore\")) + Number(pm.environment.get(\"reviewXpAwardExpected\"))); });"
+                    ]
+                  }
+                }
+              ]
+        },
+        {
+              "name": "Xác nhận đã ôn xong",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/learning/review/count",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{token}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"câu sai đã được giải quyết\", function () { pm.expect(pm.response.json().data.count).to.eql(0); });"
+                    ]
+                  }
+                }
+              ]
             }
-          ]
-        }
-      ],
+        ],
       "auth": {
         "type": "bearer",
         "bearer": [
@@ -1624,7 +1997,115 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
-                  "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });"
+                  "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                  "pm.test(\"hoàn thành bài lần đầu nhận kim cương\", function () { pm.expect(pm.response.json().data.gems).to.be.at.least(5); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đặt mục tiêu XP hằng ngày",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/progress/me/goal",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"daily_goal_xp\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                  "pm.test(\"mục tiêu được cập nhật\", function () { pm.expect(pm.response.json().data.goal).to.eql(30); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lấy tiến độ mục tiêu hôm nay",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/progress/me/daily",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                  "pm.test(\"mục tiêu và tiến độ hợp lệ\", function () { pm.expect(pm.response.json().data.goal).to.eql(30); pm.expect(pm.response.json().data.percent).to.be.within(0, 100); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lấy lịch hoạt động theo tháng",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/progress/me/activity?month={{currentMonth}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                  "pm.test(\"dữ liệu lịch theo tháng hợp lệ\", function () { pm.expect(pm.response.json().data.activities).to.be.an(\"array\"); });"
                 ]
               }
             }
@@ -1792,6 +2273,430 @@
                 ]
               }
             }
+          ]
+        },
+        {
+          "name": "Thống kê câu hỏi (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/learning/stats/questions",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+            "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+            "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+            "pm.test(\"có danh sách câu sai và độ chính xác\", function () { pm.expect(pm.response.json().data).to.have.property(\"top_wrong_questions\"); pm.expect(pm.response.json().data).to.have.property(\"lesson_accuracy\"); });"
+          ] } }]
+        },
+        {
+              "name": "Danh sách nhiệm vụ tuần",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/me/quests?period=weekly",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "const result = pm.response.json().data; pm.environment.set(\"weeklyPeriodKey\", result.period_key);",
+                      "const seedQuest = result.quests.find(function (quest) { return quest.code === \"weekly_lessons_5\"; });",
+                      "pm.test(\"nhiệm vụ seed chỉ được đọc\", function () { pm.expect(seedQuest).to.be.ok; });",
+                      "pm.test(\"bài đã hoàn thành tăng tiến độ quest\", function () { pm.expect(seedQuest.progress).to.be.at.least(1); });",
+                      "pm.environment.set(\"seedQuestId\", String(seedQuest.id));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Danh sách nhiệm vụ tháng",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/me/quests?period=monthly",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.environment.set(\"monthlyPeriodKey\", pm.response.json().data.period_key);",
+                      "pm.test(\"nhiệm vụ tháng có dữ liệu\", function () { pm.expect(pm.response.json().data.quests.length).to.be.greaterThan(0); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Nhiệm vụ chưa hoàn thành không nhận được rương",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/me/quests/{{seedQuestId}}/claim?period=weekly&period_key={{weeklyPeriodKey}}",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                      "pm.test(\"success false\", function () { pm.expect(pm.response.json().success).to.eql(false); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Chưa đủ nhiệm vụ không nhận rương cả kỳ",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": "{{baseUrl}}/api/progress/me/quests/bonus/claim",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"period\": \"weekly\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                      "pm.test(\"success false\", function () { pm.expect(pm.response.json().success).to.eql(false); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Xem cửa hàng kim cương",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/shop",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"có đủ ba vật phẩm\", function () { pm.expect(pm.response.json().data.items).to.have.length(3); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mua khi thiếu kim cương trả lỗi tiếng Việt",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": "{{baseUrl}}/api/progress/shop/buy",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"item_code\": \"streak_freeze\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 400\", function () { pm.response.to.have.status(400); });",
+                      "pm.test(\"success false\", function () { pm.expect(pm.response.json().success).to.eql(false); });",
+                      "pm.test(\"thông báo thiếu kim cương tiếng Việt\", function () { pm.expect(pm.response.json().message).to.include(\"kim cương\"); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Quản trị - danh sách nhiệm vụ",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/quests?search=weekly_lessons_5",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"tìm được nhiệm vụ seed\", function () { pm.expect(pm.response.json().data[0].code).to.eql(\"weekly_lessons_5\"); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Quản trị - tạo nhiệm vụ tạm",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": "{{baseUrl}}/api/progress/quests",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"postman_quest_{{runStamp}}\",\n  \"title\": \"Nhiệm vụ Postman\",\n  \"description\": \"Nhiệm vụ kiểm thử do collection tạo.\",\n  \"period\": \"weekly\",\n  \"metric\": \"review_correct\",\n  \"target\": 1,\n  \"chest\": \"bronze\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.environment.set(\"questId\", String(pm.response.json().data.id));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Quản trị - tìm nhiệm vụ tạm",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/quests?search=postman_quest_{{runStamp}}",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"thấy đúng nhiệm vụ collection tạo\", function () { pm.expect(String(pm.response.json().data[0].id)).to.eql(pm.environment.get(\"questId\")); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Quản trị - cập nhật nhiệm vụ tạm",
+              "request": {
+                "method": "PUT",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": "{{baseUrl}}/api/progress/quests/{{questId}}",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Nhiệm vụ Postman đã sửa\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"đã cập nhật nhiệm vụ\", function () { pm.expect(pm.response.json().data.title).to.eql(\"Nhiệm vụ Postman đã sửa\"); });"
+                    ]
+                  }
+                }
+          ]
+        },
+        {
+          "name": "Tạo lại câu sai do collection tạo",
+          "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": "{{baseUrl}}/api/learning/lessons/{{lessonId}}/submit",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"answers\": [\n    { \"question_id\": {{questionId}}, \"answer\": {{reviewWrongAnswer}} }\n  ]\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+          },
+          "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });"
+                    ]
+                  }
+                }
+          ]
+        },
+        {
+          "name": "Lấy câu ôn cho nhiệm vụ",
+          "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/learning/review?limit=10",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+          },
+          "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "const questions = pm.response.json().data.questions; const answerMap = JSON.parse(pm.environment.get(\"reviewAnswerMap\") || \"{}\");",
+                      "const answers = questions.map(function (question) { return { question_id: question.question_id, answer: answerMap[String(question.question_id)] }; });",
+                      "pm.test(\"có đáp án đúng để hoàn thành quest\", function () { pm.expect(answers.length).to.be.greaterThan(0); pm.expect(answers.every(function (answer) { return answer.answer !== undefined; })).to.eql(true); });",
+                      "pm.environment.set(\"reviewAnswers\", JSON.stringify(answers));"
+                    ]
+                  }
+                }
+          ]
+        },
+        {
+          "name": "Hoàn thành nhiệm vụ bằng câu ôn đúng",
+          "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": "{{baseUrl}}/api/learning/review/submit",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"answers\": {{reviewAnswers}}\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+          },
+          "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"câu ôn đúng đã hoàn thành quest\", function () { pm.expect(pm.response.json().data.correct_count).to.be.greaterThan(0); });"
+                    ]
+                  }
+                }
+          ]
+        },
+        {
+          "name": "Nhận rương quest do collection tạo",
+          "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/me/quests/{{questId}}/claim?period=weekly&period_key={{weeklyPeriodKey}}",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+          },
+          "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"rương phát phần thưởng hợp lệ\", function () { pm.expect([\"gems\", \"xp\"]).to.include(pm.response.json().data.reward.type); pm.expect(pm.response.json().data.reward.amount).to.be.within(10, 20); });"
+                    ]
+                  }
+                }
+          ]
+        },
+        {
+          "name": "Xác nhận quest đã nhận rương",
+          "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/me/quests?period=weekly",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+                }
+          },
+          "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.test(\"quest tạm đã được nhận\", function () { const quest = pm.response.json().data.quests.find(function (item) { return String(item.id) === pm.environment.get(\"questId\"); }); pm.expect(quest.status).to.eql(\"claimed\"); });"
+                    ]
+                  }
+                }
           ]
         }
       ],
@@ -2294,6 +3199,37 @@
                       "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
                       "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
                       "pm.environment.unset(\"courseId\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Xóa nhiệm vụ tạm (admin)",
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/progress/quests/{{questId}}",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                      "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                      "pm.environment.unset(\"questId\");"
                     ]
                   }
                 }

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, ChevronDown, CircleHelp, Headphones, Link2, Pencil, Plus, Search, Trash2, Type } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Check, ChevronDown, CircleHelp, Download, Headphones, Link2, Pencil, Plus, Search, Trash2, Type } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { api, getErrorMessage } from '../services/api';
 import { useToast } from '../hooks/ToastContext';
 import { Badge, Button, EmptyState, FormField, Modal, PageHeader, Skeleton } from '../components/ui';
+import { downloadCsv } from '../utils/csv';
 
 const questionTypes = [
   { value: 'multiple_choice', label: 'Trắc nghiệm', icon: Check },
@@ -25,8 +27,10 @@ function toPayload(option, type, index) {
 
 export default function QuestionsPage() {
   const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const requestedLessonId = useRef(params.get('lessonId'));
   const [courses, setCourses] = useState([]);
-  const [courseId, setCourseId] = useState('');
+  const [courseId, setCourseId] = useState(params.get('courseId') || '');
   const [course, setCourse] = useState(null);
   const [lessonId, setLessonId] = useState('');
   const [questions, setQuestions] = useState([]);
@@ -40,7 +44,7 @@ export default function QuestionsPage() {
 
   useEffect(() => {
     api.get('/api/courses', { params: { include_unpublished: true } })
-      .then(({ data }) => { setCourses(data.data || []); setCourseId(data.data?.[0]?.id || ''); })
+      .then(({ data }) => { setCourses(data.data || []); setCourseId((current) => current || data.data?.[0]?.id || ''); })
       .catch((error) => toast.error(getErrorMessage(error)))
       .finally(() => setLoadingCourses(false));
   }, [toast]);
@@ -54,7 +58,8 @@ export default function QuestionsPage() {
       if (!active) return;
       setCourse(data.data);
       const firstLesson = data.data.units?.flatMap((unit) => unit.lessons || [])[0];
-      setLessonId(firstLesson?.id || '');
+      const matchingLesson = data.data.units?.flatMap((unit) => unit.lessons || []).find((lesson) => String(lesson.id) === requestedLessonId.current);
+      setLessonId(matchingLesson?.id || firstLesson?.id || '');
     }).catch((error) => { if (active) toast.error(getErrorMessage(error)); });
     return () => { active = false; };
   }, [courseId, toast]);
@@ -72,6 +77,16 @@ export default function QuestionsPage() {
 
   const lessons = useMemo(() => course?.units?.flatMap((unit) => (unit.lessons || []).map((lesson) => ({ ...lesson, unitTitle: unit.title }))) || [], [course]);
   const filteredQuestions = questions.filter((item) => item.question_text.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+
+  useEffect(() => {
+    const targetQuestionId = params.get('questionId');
+    if (!targetQuestionId || !questions.length) return;
+    const targetQuestion = questions.find((question) => String(question.id) === targetQuestionId);
+    if (targetQuestion) {
+      openForm(targetQuestion);
+      setParams({}, { replace: true });
+    }
+  }, [questions, params, setParams]);
 
   function openForm(question = null) {
     setEditing(question);
@@ -163,6 +178,21 @@ export default function QuestionsPage() {
     }
   }
 
+  function exportQuestions() {
+    downloadCsv('english-learning-questions.csv',
+      ['ID', 'Nội dung', 'Loại', 'Bài học ID', 'Giải thích', 'Văn bản nghe', 'Đáp án đúng', 'Lựa chọn'],
+      filteredQuestions.map((question) => {
+        const correct = question.type === 'matching'
+          ? (question.options || []).filter((option) => option.match_left && option.match_right).map((option) => `${option.match_left} => ${option.match_right}`).join(' | ')
+          : (question.options || []).filter((option) => option.is_correct).map((option) => option.option_text).join(' | ');
+        return [
+          question.id, question.question_text, question.type, question.lesson_id,
+          question.explanation, question.audio_text, correct,
+          (question.options || []).map((option) => option.option_text || `${option.match_left} => ${option.match_right}`).join(' | '),
+        ];
+      }));
+  }
+
   const typeLabel = (type) => questionTypes.find((item) => item.value === type)?.label || type;
 
   return <>
@@ -173,7 +203,7 @@ export default function QuestionsPage() {
       <Button variant="primary" disabled={!lessonId} onClick={() => openForm()}><Plus size={16} />Thêm câu hỏi</Button>
     </section>
     <section className="surface-card data-card">
-      <div className="table-toolbar"><div><h2>Danh sách câu hỏi</h2><p>{questions.length} câu hỏi · {lessons.find((item) => String(item.id) === String(lessonId))?.title || 'Chọn một bài học'}</p></div><label className="table-search"><Search size={16} /><input placeholder="Tìm câu hỏi..." value={search} onChange={(event) => setSearch(event.target.value)} /></label></div>
+      <div className="table-toolbar"><div><h2>Danh sách câu hỏi</h2><p>{questions.length} câu hỏi · {lessons.find((item) => String(item.id) === String(lessonId))?.title || 'Chọn một bài học'}</p></div><div className="toolbar-actions"><label className="table-search"><Search size={16} /><input placeholder="Tìm câu hỏi..." value={search} onChange={(event) => setSearch(event.target.value)} /></label><Button onClick={exportQuestions} disabled={!filteredQuestions.length}><Download size={15} />Xuất CSV</Button></div></div>
       {loading ? <Skeleton rows={6} /> : filteredQuestions.length ? <div className="question-list">{filteredQuestions.map((question, index) => {
         const type = questionTypes.find((item) => item.value === question.type);
         const TypeIcon = type?.icon || CircleHelp;

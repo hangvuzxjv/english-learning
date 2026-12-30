@@ -1,0 +1,22 @@
+export type AppColors = {
+  green: string;
+  greenDark: string;
+  greenPale: string;
+  blue: string;
+  bluePale: string;
+  purple: string;
+  yellow: string;
+  orange: string;
+  red: string;
+  redPale: string;
+  ink: string;
+  muted: string;
+  line: string;
+  background: string;
+  white: string;
+  locked: string;
+  panel: string;
+  input: string;
+  soft: string;
+  overlay: string;
+};

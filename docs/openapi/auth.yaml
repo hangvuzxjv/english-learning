@@ -90,6 +90,12 @@ paths:
                 message: Login successful
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Tài khoản bị khóa.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { success: false, data: null, message: Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên. }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/ServerError' }
   /api/auth/me:
@@ -109,6 +115,7 @@ paths:
                   user: { id: 12, email: mai@example.com, name: Mai Nguyễn, avatar: null, role: learner }
                 message: User retrieved
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
     put:
@@ -249,6 +256,35 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
+  /api/auth/users/{id}/status:
+    put:
+      tags: [Users]
+      summary: Khóa hoặc mở khóa tài khoản
+      description: Chỉ admin. Không thể khóa tài khoản của chính mình hoặc admin khác. Tài khoản khóa không đăng nhập được và JWT hiện tại bị từ chối.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUserStatusRequest' }
+            example: { is_active: false }
+      responses:
+        '200':
+          description: Trạng thái tài khoản đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserEnvelope' }
+              example:
+                success: true
+                data: { user: { id: 12, email: mai@example.com, name: Mai Nguyễn, role: learner, is_active: false } }
+                message: User status updated
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
 components:
   securitySchemes:
     bearerAuth:
@@ -283,8 +319,14 @@ components:
         name: { type: string, example: Mai Nguyễn }
         avatar: { type: string, nullable: true, example: null }
         role: { type: string, enum: [learner, admin], example: learner }
+        is_active: { type: boolean, example: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        xp: { type: integer, minimum: 0 }
+        gems: { type: integer, minimum: 0 }
+        hearts: { type: integer, minimum: 0 }
+        streak: { type: integer, minimum: 0 }
+        streak_freezes: { type: integer, minimum: 0 }
     ApiError:
       type: object
       required: [success, data, message]
@@ -370,6 +412,11 @@ components:
       required: [role]
       properties:
         role: { type: string, enum: [learner, admin] }
+    UpdateUserStatusRequest:
+      type: object
+      required: [is_active]
+      properties:
+        is_active: { type: boolean, example: false }
   responses:
     BadRequest:
       description: Request không hợp lệ.

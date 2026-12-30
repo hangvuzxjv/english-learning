@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownRight, ArrowUpRight, BookOpen, Flame, Star, Users } from 'lucide-react';
+import { Activity, Archive, ArrowDownRight, ArrowUpRight, BookOpen, CircleCheck, Flame, Gem, Star, Users } from 'lucide-react';
 import {
   Bar, BarChart, CartesianGrid, Cell, Line, LineChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -10,9 +10,10 @@ import { Badge, EmptyState, PageHeader, Skeleton } from '../components/ui';
 
 const chartTooltip = { contentStyle: { borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)' }, labelStyle: { color: 'var(--muted)' } };
 
-function MetricCard({ label, value, note, icon: Icon, tone, trend }) {
+function MetricCard({ label, value, note, icon: Icon, tone, trend, suffix = '' }) {
   const Trend = trend < 0 ? ArrowDownRight : ArrowUpRight;
-  return <article className="metric-card"><div className={`metric-icon metric-${tone}`}><Icon size={20} /></div><div className="metric-note"><span className="metric-trend"><Trend size={14} />{trend < 0 ? 'Giảm' : 'Tăng'}</span><span>{note}</span></div><div className="metric-label">{label}</div><div className="metric-value">{Number(value || 0).toLocaleString('vi-VN')}</div></article>;
+  const formatted = typeof value === 'string' ? value : Number(value || 0).toLocaleString('vi-VN');
+  return <article className="metric-card"><div className={`metric-icon metric-${tone}`}><Icon size={20} /></div><div className="metric-note"><span className="metric-trend"><Trend size={14} />{trend < 0 ? 'Giảm' : 'Tăng'}</span><span>{note}</span></div><div className="metric-label">{label}</div><div className="metric-value">{formatted}{suffix}</div></article>;
 }
 
 function ChartCard({ title, subtitle, children, className = '' }) {
@@ -24,7 +25,7 @@ export default function DashboardPage() {
   const [stats, setStats] = useState(null);
   const [series, setSeries] = useState([]);
   const [leaders, setLeaders] = useState([]);
-  const [recentUsers, setRecentUsers] = useState([]);
+  const [recentActivity, setRecentActivity] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export default function DashboardPage() {
         setStats(statsResponse.data.data);
         setSeries(seriesResponse.data.data || []);
         setLeaders((leaderboardResponse.data.data.top || []).filter((item) => !adminIds.has(String(item.id))).slice(0, 5));
-        setRecentUsers(users.slice().sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0)).slice(0, 4));
+        setRecentActivity(statsResponse.data.data.recent_activity || []);
       } catch (error) {
         if (active) toast.error(getErrorMessage(error));
       } finally {
@@ -75,6 +76,9 @@ export default function DashboardPage() {
         <MetricCard label="Bài hoàn thành" value={stats?.completed_lessons} note={`${totalCompleted} trong 14 ngày`} icon={BookOpen} tone="blue" trend={totalCompleted} />
         <MetricCard label="Hoạt động 7 ngày" value={stats?.active_users_7_days} note={`${totalActive} người học trong 14 ngày`} icon={Flame} tone="orange" trend={totalActive} />
         <MetricCard label="Tổng XP" value={stats?.total_xp} note="Tích lũy toàn hệ thống" icon={Star} tone="yellow" trend={0} />
+        <MetricCard label="Kim cương đã phát" value={stats?.gems_distributed} note="Tổng đã cấp, không trừ khi chi tiêu" icon={Gem} tone="blue" trend={0} />
+        <MetricCard label="Tỷ lệ hoàn thành bài" value={stats?.lesson_completion_rate} suffix="%" note="Trên các bài người học đã thử" icon={CircleCheck} tone="green" trend={0} />
+        <MetricCard label="Rương mở · 7 ngày" value={stats?.chests_opened_7_days} note="Rương nhiệm vụ và rương kỳ" icon={Archive} tone="purple" trend={0} />
       </div>
       <div className="dashboard-grid">
         <ChartCard title="Tăng trưởng 14 ngày" subtitle="Người dùng mới và bài học hoàn thành">
@@ -90,8 +94,8 @@ export default function DashboardPage() {
         <section className="surface-card table-card"><div className="card-heading"><div><h2>Học viên nổi bật</h2><p>Bảng xếp hạng XP toàn thời gian · không gồm quản trị viên</p></div><span className="subtle-link">Top 5</span></div>
           {leaders.length ? <div className="leader-list">{leaders.map((person, index) => <div key={person.id} className="leader-row"><span className={`leader-rank leader-rank-${index + 1}`}>{String(index + 1).padStart(2, '0')}</span><span className="user-avatar">{(person.name || '?').charAt(0).toUpperCase()}</span><div className="leader-person"><strong>{person.name || `Người dùng #${person.id}`}</strong><small>Học viên</small></div><span className="xp-value"><Star size={15} fill="currentColor" />{Number(person.xp).toLocaleString('vi-VN')} XP</span></div>)}</div> : <EmptyState title="Chưa có học viên" description="Bảng xếp hạng sẽ hiện khi người học tích lũy XP." /> }
         </section>
-        <section className="surface-card table-card"><div className="card-heading"><div><h2>Hoạt động gần đây</h2><p>Tài khoản mới tham gia nền tảng</p></div><Activity size={18} className="muted-icon" /></div>
-          {recentUsers.length ? <div className="activity-list">{recentUsers.map((person, index) => <div key={person.id} className="activity-row"><span className={`activity-avatar activity-${index % 4}`}>{(person.name || '?').charAt(0).toUpperCase()}</span><div className="activity-copy"><strong>{person.name || `Người dùng #${person.id}`}</strong><span>đã tham gia English Learning</span></div><time>{formatDate(person.createdAt || person.created_at)}</time></div>)}</div> : <EmptyState title="Chưa có hoạt động" /> }
+        <section className="surface-card table-card"><div className="card-heading"><div><h2>Hoạt động gần đây</h2><p>Bài học hoàn thành, thành tựu đạt được và người dùng mới</p></div><Activity size={18} className="muted-icon" /></div>
+          {recentActivity.length ? <div className="activity-list">{recentActivity.map((item, index) => <div key={`${item.type}-${item.user_id}-${item.occurred_at}`} className="activity-row"><span className={`activity-avatar activity-${index % 4}`}>{(item.user_name || '?').charAt(0).toUpperCase()}</span><div className="activity-copy"><strong>{item.user_name || `Người dùng #${item.user_id}`}</strong><span>{item.summary}</span></div><time>{formatDate(item.occurred_at)}</time></div>)}</div> : <EmptyState title="Chưa có hoạt động" /> }
         </section>
       </div>
     </>}

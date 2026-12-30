@@ -1,34 +1,30 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as Speech from 'expo-speech';
+import * as Haptics from 'expo-haptics';
 import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+  Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '../components/AppText';
+import { Feather } from '@expo/vector-icons';
 import { AppButton } from '../components/AppButton';
 import { Panel } from '../components/Panel';
 import { Screen } from '../components/Screen';
 import { api, getErrorMessage } from '../services/api';
 import { configureAudioModeOnce } from '../services/audio';
-import { colors } from '../theme';
+import { useTheme, useThemedStyles } from '../theme';
 import { LearningQuestion, ProgressStats } from '../types/api';
 import { RootStackParamList } from '../navigation/types';
+import { Mascot } from '../components/Mascot';
+import Animated, { FadeInDown, FadeInRight, LinearTransition } from 'react-native-reanimated';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Lesson'>;
 type MatchingPair = { left: string; right: string };
 type Answer = string | MatchingPair[];
 
 export default function LessonScreen({ navigation, route }: Props) {
-  const { lessonId, lessonTitle } = route.params;
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const { lessonId, lessonTitle, isReview = false } = route.params;
   const [questions, setQuestions] = useState<LearningQuestion[]>([]);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [currentAnswer, setCurrentAnswer] = useState<Answer>('');
@@ -50,13 +46,15 @@ export default function LessonScreen({ navigation, route }: Props) {
       try {
         const statsResponse = await api.get('/api/progress/me');
         const stats = statsResponse.data.data as ProgressStats;
-        if (stats.hearts <= 0) {
+        if (!isReview && stats.hearts <= 0) {
           navigation.replace('Hearts');
           return;
         }
-        const response = await api.get(`/api/learning/lessons/${lessonId}/questions`);
+        const response = isReview
+          ? await api.get('/api/learning/review', { params: { limit: 10 } })
+          : await api.get(`/api/learning/lessons/${lessonId}/questions`);
         const lessonQuestions = response.data.data.questions as LearningQuestion[];
-        if (!lessonQuestions.length) throw new Error('Bài học chưa có câu hỏi.');
+        if (!lessonQuestions.length) throw new Error(isReview ? 'Bạn không còn câu sai nào.' : 'Bài học chưa có câu hỏi.');
         if (active) {
           setBaseline(stats);
           setQuestions(lessonQuestions);
@@ -73,7 +71,7 @@ export default function LessonScreen({ navigation, route }: Props) {
       if (toastTimer.current) clearTimeout(toastTimer.current);
       Speech.stop();
     };
-  }, [lessonId, navigation]);
+  }, [isReview, lessonId, navigation]);
 
   const question = questions[questionIndex];
   const isLast = questionIndex === questions.length - 1;
@@ -143,7 +141,15 @@ export default function LessonScreen({ navigation, route }: Props) {
           answer: nextAnswers[String(item.question_id)],
         })),
       };
-      const { data } = await api.post(`/api/learning/lessons/${lessonId}/submit`, payload);
+      const { data } = await api.post(
+        isReview ? '/api/learning/review/submit' : `/api/learning/lessons/${lessonId}/submit`,
+        payload,
+      );
+      void Haptics.notificationAsync(
+        data.data.wrong_count === 0
+          ? Haptics.NotificationFeedbackType.Success
+          : Haptics.NotificationFeedbackType.Warning,
+      ).catch((hapticError: unknown) => console.warn('Unable to trigger lesson result haptic feedback:', hapticError));
       const questionLabels = questions.map((item) => ({
         id: String(item.question_id),
         text: item.question_text,
@@ -156,7 +162,7 @@ export default function LessonScreen({ navigation, route }: Props) {
         questionLabels,
       });
     } catch (requestError) {
-      if ((requestError as { response?: { status?: number } }).response?.status === 403) {
+      if (!isReview && (requestError as { response?: { status?: number } }).response?.status === 403) {
         Alert.alert('Hết tim mất rồi!', 'Hãy chờ hồi tim hoặc đổi XP để tiếp tục.', [
           { text: 'Đến hồi tim', onPress: () => navigation.replace('Hearts') },
         ]);
@@ -185,7 +191,7 @@ export default function LessonScreen({ navigation, route }: Props) {
   if (loading) {
     return (
       <Screen>
-        <View style={styles.center}><ActivityIndicator size="large" color={colors.green} /><Text style={styles.muted}>Đang tải bài học…</Text></View>
+        <View style={styles.center}><Mascot mood="default" size={88} /><Text style={styles.muted}>Đang tải bài học…</Text></View>
       </Screen>
     );
   }
@@ -194,7 +200,7 @@ export default function LessonScreen({ navigation, route }: Props) {
     return (
       <Screen>
         <View style={styles.errorScreen}>
-          <Text style={styles.errorEmoji}>🧩</Text>
+          <Mascot mood="sad" size={94} />
           <Text style={styles.errorTitle}>Chưa mở được bài học</Text>
           <Text style={styles.errorText}>{error}</Text>
           <AppButton onPress={() => navigation.goBack()}>Quay lại lộ trình</AppButton>
@@ -210,13 +216,14 @@ export default function LessonScreen({ navigation, route }: Props) {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
           <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.closeButton}>
-            <Ionicons name="close" size={23} color={colors.muted} />
+            <Feather name="x" size={23} color={colors.muted} />
           </Pressable>
-          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${completionPercent}%` }]} /></View>
-          <View style={styles.heartTag}><Ionicons name="heart" size={16} color={colors.red} /><Text style={styles.heartCount}>{baseline?.hearts ?? 0}</Text></View>
+          <View style={styles.progressTrack}><Animated.View layout={LinearTransition.duration(300)} style={[styles.progressFill, { width: `${completionPercent}%` }]} /></View>
+          {!isReview && <View style={styles.heartTag}><Feather name="heart" size={16} color={colors.red} /><Text style={styles.heartCount}>{baseline?.hearts ?? 0}</Text></View>}
         </View>
 
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <Animated.View key={String(question.question_id)} entering={FadeInRight.duration(260)}>
           <Text style={styles.lessonLabel}>{lessonTitle}</Text>
           <Text style={styles.questionCount}>CÂU {questionIndex + 1} / {questions.length}</Text>
           <Text style={styles.questionText}>{question.question_text}</Text>
@@ -226,9 +233,9 @@ export default function LessonScreen({ navigation, route }: Props) {
               onPress={() => { void playAudio(); }}
               style={styles.audioButton}
             >
-              <View style={styles.audioIcon}><Ionicons name="volume-high" size={25} color={colors.white} /></View>
+              <View style={styles.audioIcon}><Feather name="volume-2" size={25} color={colors.white} /></View>
               <View style={styles.audioCopy}><Text style={styles.audioTitle}>Nghe câu nói</Text><Text style={styles.audioSubtitle}>Chạm để nghe lại</Text></View>
-              <Ionicons name="play-circle" size={28} color={colors.blue} />
+              <Feather name="play-circle" size={28} color={colors.blue} />
             </Pressable>
           )}
 
@@ -238,16 +245,20 @@ export default function LessonScreen({ navigation, route }: Props) {
                 const optionAnswer = question.type === 'multiple_choice' ? String(option.id) : option.text;
                 const selected = String(currentAnswer) === optionAnswer;
                 return (
-                  <Pressable
-                    key={String(option.id)}
-                    disabled={checked}
-                    onPress={() => setCurrentAnswer(optionAnswer)}
-                    style={[styles.answerOption, selected && styles.answerSelected]}
-                  >
-                    <View style={[styles.choiceLetter, selected && styles.choiceLetterSelected]}><Text style={[styles.choiceLetterText, selected && styles.choiceLetterTextSelected]}>{String.fromCharCode(65 + index)}</Text></View>
-                    <Text style={[styles.answerText, selected && styles.answerTextSelected]}>{option.text}</Text>
-                    {selected && <Ionicons name="checkmark-circle" size={21} color={colors.greenDark} />}
-                  </Pressable>
+                  <Animated.View key={String(option.id)} entering={FadeInDown.delay(index * 45).duration(260)} layout={LinearTransition.springify()}>
+                    <Pressable
+                      disabled={checked}
+                      onPress={() => {
+                        void Haptics.selectionAsync().catch((hapticError: unknown) => console.warn('Unable to trigger answer selection haptic:', hapticError));
+                        setCurrentAnswer(optionAnswer);
+                      }}
+                      style={[styles.answerOption, selected && styles.answerSelected]}
+                    >
+                      <View style={[styles.choiceLetter, selected && styles.choiceLetterSelected]}><Text style={[styles.choiceLetterText, selected && styles.choiceLetterTextSelected]}>{String.fromCharCode(65 + index)}</Text></View>
+                      <Text style={[styles.answerText, selected && styles.answerTextSelected]}>{option.text}</Text>
+                      {selected && <Feather name="check-circle" size={21} color={colors.greenDark} />}
+                    </Pressable>
+                  </Animated.View>
                 );
               })}
             </View>
@@ -289,7 +300,7 @@ export default function LessonScreen({ navigation, route }: Props) {
                         ? <Text style={styles.matchRightText}>{pair.right}</Text>
                         : <Text style={styles.matchPlaceholder}>{active ? 'Chọn bên phải bên dưới' : 'Chạm để ghép'} </Text>}
                     </View>
-                    <Ionicons name={pair ? 'checkmark-circle' : 'chevron-forward'} size={18} color={pair ? colors.green : colors.locked} />
+                    <Feather name={pair ? 'check-circle' : 'chevron-right'} size={18} color={pair ? colors.green : colors.locked} />
                   </Pressable>
                 );
               })}
@@ -310,7 +321,7 @@ export default function LessonScreen({ navigation, route }: Props) {
 
           {checked && (
             <View style={styles.recordedPanel}>
-              <Ionicons name="checkmark-circle" size={21} color={colors.blue} />
+              <Feather name="check-circle" size={21} color={colors.blue} />
               <View style={styles.recordedCopy}>
                 <Text style={styles.recordedTitle}>Đã ghi nhận câu trả lời</Text>
                 <Text style={styles.recordedText}>Bài học sẽ được chấm và giải thích sau khi bạn gửi bài.</Text>
@@ -318,11 +329,12 @@ export default function LessonScreen({ navigation, route }: Props) {
             </View>
           )}
           {!!error && <Text style={styles.submitError}>{error}</Text>}
+          </Animated.View>
         </ScrollView>
 
         {speechError && (
           <View pointerEvents="none" style={styles.toast}>
-            <Ionicons name="alert-circle" size={18} color={colors.white} />
+            <Feather name="alert-circle" size={18} color={colors.white} />
             <Text style={styles.toastText}>{speechError}</Text>
           </View>
         )}
@@ -337,7 +349,7 @@ export default function LessonScreen({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = useThemedStyles((colors) => StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 11 },
   closeButton: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
@@ -388,7 +400,6 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   muted: { color: colors.muted, fontSize: 12 },
   errorScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 27 },
-  errorEmoji: { fontSize: 43, marginBottom: 12 },
   errorTitle: { color: colors.ink, fontSize: 18, fontWeight: '900' },
   errorText: { marginTop: 8, marginBottom: 17, color: colors.muted, textAlign: 'center', fontSize: 12, lineHeight: 18 },
-});
+}));

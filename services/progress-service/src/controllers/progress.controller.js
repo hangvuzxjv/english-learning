@@ -6,6 +6,21 @@ async function getMe(req, res) {
   res.json({ success: true, data, message: 'Progress retrieved' });
 }
 
+async function getDailyProgress(req, res) {
+  const data = await progressService.getDailyProgress(req.user.id);
+  res.json({ success: true, data, message: 'Daily progress retrieved' });
+}
+
+async function setDailyGoal(req, res) {
+  const data = await progressService.setDailyGoal(req.user.id, req.body.daily_goal_xp);
+  res.json({ success: true, data, message: 'Daily goal updated' });
+}
+
+async function getMonthlyActivity(req, res) {
+  const data = await progressService.getMonthlyActivity(req.user.id, req.query.month);
+  res.json({ success: true, data, message: 'Monthly activity retrieved' });
+}
+
 async function getCourseProgress(req, res) {
   const courseId = progressService.parseId(req.params.courseId, 'Course id');
   const data = await progressService.getCourseProgress(req.user.id, courseId);
@@ -42,4 +57,26 @@ async function getStatsTimeseries(req, res) {
   res.json({ success: true, data, message: 'Statistics time series retrieved' });
 }
 
-module.exports = { getMe, getCourseProgress, getLeaderboard, refillHeart, getStats, getStatsTimeseries };
+async function getUserOverview(req, res) {
+  const data = await progressService.getUserOverview(req.params.id);
+  res.json({ success: true, data, message: 'User overview retrieved' });
+}
+
+async function grantUserRewards(req, res) {
+  const data = await progressService.grantUserRewards(req.user.id, req.params.id, req.body);
+  res.json({ success: true, data, message: 'Đã tặng phần thưởng cho người dùng.' });
+}
+
+module.exports = {
+  getMe,
+  getDailyProgress,
+  setDailyGoal,
+  getMonthlyActivity,
+  getCourseProgress,
+  getLeaderboard,
+  refillHeart,
+  getStats,
+  getStatsTimeseries,
+  getUserOverview,
+  grantUserRewards,
+};

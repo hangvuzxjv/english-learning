@@ -1,9 +1,10 @@
-import { ArrowRight, BookOpen, Eye, EyeOff, KeyRound, Mail } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from 'lucide-react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { api, getErrorMessage } from '../services/api';
 import { useAuth } from '../hooks/AuthContext';
 import { useToast } from '../hooks/ToastContext';
+import Mascot from '../components/Mascot';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -38,13 +39,13 @@ export default function LoginPage() {
   return (
     <main className="login-page">
       <section className="login-card">
-        <div className="login-brand"><span className="brand-mark"><BookOpen size={22} /></span><span><b>English Learning</b><small>ADMIN</small></span></div>
+        <div className="login-brand"><span className="brand-mark"><img src="/icon.png" alt="" /></span><span><b>English Learning</b><small>ADMIN</small></span></div>
         <div className="login-intro">
           <div className="eyebrow">KHU VỰC QUẢN TRỊ</div>
           <h1>Chào mừng trở lại</h1>
           <p>Đăng nhập để quản lý nội dung và người học.</p>
         </div>
-        {errorText && <div className="form-error">{errorText}</div>}
+        {errorText && <div className="form-error"><Mascot variant="sad" alt="" />{errorText}</div>}
         <form className="form-stack" onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);

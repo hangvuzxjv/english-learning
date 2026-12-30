@@ -9,7 +9,11 @@ const adminOnly = [verifyToken, requireRole('admin')];
 
 router.get('/lessons/:lessonId/questions', verifyToken, asyncHandler(learningController.getLessonQuestions));
 router.post('/lessons/:lessonId/submit', verifyToken, asyncHandler(learningController.submitLesson));
+router.get('/review', verifyToken, asyncHandler(learningController.getReviewQuestions));
+router.get('/review/count', verifyToken, asyncHandler(learningController.getReviewCount));
+router.post('/review/submit', verifyToken, asyncHandler(learningController.submitReview));
 
+router.get('/stats/questions', ...adminOnly, asyncHandler(learningController.getQuestionStatistics));
 router.get('/questions', ...adminOnly, asyncHandler(questionController.listQuestions));
 router.get('/questions/:questionId', ...adminOnly, asyncHandler(questionController.getQuestion));
 router.post('/questions', ...adminOnly, asyncHandler(questionController.createQuestion));

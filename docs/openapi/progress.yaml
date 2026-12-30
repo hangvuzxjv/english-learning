@@ -8,7 +8,7 @@ servers:
     description: Gateway hiện tại
 tags:
   - name: Progress
-    description: Tiến độ, tim và bảng xếp hạng
+    description: Tiến độ, nhiệm vụ, kim cương, cửa hàng và bảng xếp hạng
   - name: Admin
     description: Thống kê và thành tựu (chỉ admin)
 paths:
@@ -49,6 +49,225 @@ paths:
                   achievements:
                     - { id: 1, name: first_lesson, title: Bài học đầu tiên, description: Hoàn thành bài học đầu tiên., earned_at: '2025-01-02T10:00:00.000Z' }
                 message: Progress retrieved
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/me/daily:
+    get:
+      tags: [Progress]
+      summary: Lấy tiến độ mục tiêu hôm nay
+      description: Trả mục tiêu XP, XP tích lũy trong ngày, phần trăm hoàn thành và streak hiện tại.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Tiến độ mục tiêu hôm nay
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Envelope' }
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DailyProgress' }
+              example:
+                success: true
+                data: { goal: 20, xp_today: 12, percent: 60, completed: false, streak: 3 }
+                message: Daily progress retrieved
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/me/goal:
+    put:
+      tags: [Progress]
+      summary: Cập nhật mục tiêu XP hằng ngày
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DailyGoalRequest' }
+            example: { daily_goal_xp: 30 }
+      responses:
+        '200':
+          description: Mục tiêu mới
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Envelope' }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          goal: { type: integer, enum: [10, 20, 30, 50] }
+              example: { success: true, data: { goal: 30 }, message: Daily goal updated }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/me/activity:
+    get:
+      tags: [Progress]
+      summary: Lấy lịch hoạt động theo tháng
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: month
+          required: true
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+          example: '2026-12'
+          description: Tháng cần xem theo định dạng YYYY-MM.
+      responses:
+        '200':
+          description: Những ngày đã học trong tháng và streak hiện tại
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Envelope' }
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MonthlyActivity' }
+              example:
+                success: true
+                data:
+                  month: '2026-12'
+                  activities: [{ date: '2026-12-20', xp_earned: 12 }]
+                  current_streak: 3
+                message: Monthly activity retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/me/quests:
+    get:
+      tags: [Progress]
+      summary: Danh sách nhiệm vụ tuần hoặc tháng
+      description: Trả tiến độ, trạng thái rương và số giây còn lại của kỳ. Kỳ được tính theo giờ Asia/Ho_Chi_Minh; tuần bắt đầu thứ Hai theo ISO.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: period
+          schema: { type: string, enum: [weekly, monthly], default: weekly }
+      responses:
+        '200':
+          description: Nhiệm vụ và rương thưởng của kỳ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestListEnvelope' }
+              example:
+                success: true
+                data:
+                  period: weekly
+                  period_key: '2026-W53'
+                  seconds_remaining: 432000
+                  quests:
+                    - { id: 1, code: weekly_lessons_5, title: Học 5 bài, description: Hoàn thành 5 bài học trong tuần này., period: weekly, metric: lessons_completed, target: 5, chest: bronze, progress: 2, completed_at: null, claimed_at: null, status: in_progress }
+                  bonus_chest: { chest: gold, eligible: false, claimed_at: null, status: in_progress }
+                message: Nhiệm vụ đã được tải.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/me/quests/{questId}/claim:
+    post:
+      tags: [Progress]
+      summary: Nhận rương của nhiệm vụ đã hoàn thành
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/QuestId'
+        - in: query
+          name: period_key
+          required: true
+          schema: { type: string, pattern: '^\d{4}-(W(?:0[1-9]|[1-4]\d|5[0-3])|0[1-9]|1[0-2])$' }
+          description: Tuần ISO YYYY-Www hoặc tháng YYYY-MM; kỳ được suy ra từ nhiệm vụ.
+      responses:
+        '200':
+          description: Phần thưởng đã được cấp
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RewardEnvelope' }
+              example:
+                success: true
+                data: { quest_id: 1, period: weekly, period_key: '2026-W53', reward: { type: gems, amount: 15 }, stats: { xp: 130, streak: 3, hearts: 5, gems: 20, streak_freezes: 0, level: 2, seconds_until_next_heart: 0 } }
+                message: Mở rương nhiệm vụ thành công!
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/me/quests/bonus/claim:
+    post:
+      tags: [Progress]
+      summary: Nhận rương vàng thưởng cả kỳ
+      description: Chỉ nhận được khi đã hoàn thành tất cả nhiệm vụ đang hoạt động trong kỳ; mỗi kỳ chỉ được nhận một lần.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PeriodRequest' }
+            example: { period: weekly }
+      responses:
+        '200':
+          description: Rương vàng đã được mở
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RewardEnvelope' }
+              example:
+                success: true
+                data: { period: weekly, period_key: '2026-W53', reward: { type: xp, amount: 75 }, stats: { xp: 205, streak: 3, hearts: 5, gems: 20, streak_freezes: 0, level: 3, seconds_until_next_heart: 0 } }
+                message: Mở rương thưởng cả kỳ thành công!
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/shop:
+    get:
+      tags: [Progress]
+      summary: Xem cửa hàng
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Kim cương và danh sách vật phẩm
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShopEnvelope' }
+              example:
+                success: true
+                data:
+                  gems: 30
+                  items:
+                    - { code: heart, title: Thêm 1 trái tim, description: Hồi thêm một lượt học., cost_gems: 20, available: true }
+                message: Cửa hàng đã được tải.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/shop/buy:
+    post:
+      tags: [Progress]
+      summary: Mua vật phẩm bằng kim cương
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShopBuyRequest' }
+            example: { item_code: streak_freeze }
+      responses:
+        '200':
+          description: Vật phẩm đã được mua
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShopBuyEnvelope' }
+              example:
+                success: true
+                data: { item_code: streak_freeze, cost_gems: 100, stats: { xp: 100, streak: 3, hearts: 4, gems: 0, streak_freezes: 1, level: 2, seconds_until_next_heart: 1200 } }
+                message: Mua vật phẩm thành công!
+        '400':
+          description: Thiếu kim cương hoặc vật phẩm không hợp lệ
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+              example: { success: false, data: null, message: 'Bạn chưa đủ kim cương. Cần 100 kim cương.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
@@ -192,6 +411,64 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/users/{id}/overview:
+    get:
+      tags: [Admin]
+      summary: Xem hồ sơ chi tiết học viên (admin)
+      description: Trả thông tin tài khoản, chỉ số, thành tựu, tiến độ theo unit, hoạt động 30 ngày và nhiệm vụ hiện tại.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Hồ sơ tổng quan người học
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserOverviewEnvelope' }
+              example:
+                success: true
+                data:
+                  user: { id: 12, email: mai@example.com, name: Mai Nguyễn, avatar: null, role: learner, is_active: true, created_at: '2026-01-02T00:00:00.000Z' }
+                  stats: { xp: 240, gems: 35, hearts: 4, streak: 3, streak_freezes: 1 }
+                  achievements: [{ id: 1, title: Bài học đầu tiên, description: Hoàn thành bài đầu tiên., earned_at: '2026-01-03T00:00:00.000Z' }]
+                  units: [{ course_id: 1, course_title: Tiếng Anh cơ bản, unit_id: 2, unit_title: Chào hỏi, lessons_total: 3, lessons_completed: 2 }]
+                  activity: [{ date: '2026-01-03', xp_earned: 20, lessons_completed: 1 }]
+                  quests: [{ id: 1, title: Học 5 bài, period: weekly, period_key: '2026-W01', progress: 2, target: 5, status: in_progress }]
+                message: User overview retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/users/{id}/grant:
+    post:
+      tags: [Admin]
+      summary: Tặng XP, kim cương hoặc tim (admin)
+      description: Mỗi loại là số nguyên không âm từ 0 đến 1.000 cho mỗi lần gọi; cần tặng ít nhất một loại. Ghi lại thao tác trong admin_action_logs.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrantRewardsRequest' }
+            example: { xp: 100, gems: 20, hearts: 1 }
+      responses:
+        '200':
+          description: Phần thưởng đã cộng vào tài khoản
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrantRewardsEnvelope' }
+              example:
+                success: true
+                data: { user_id: 12, granted: { xp: 100, gems: 20, hearts: 1 }, stats: { xp: 340, gems: 55, hearts: 5, streak: 3, streak_freezes: 1 } }
+                message: Đã tặng phần thưởng cho người dùng.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
   /api/progress/achievements:
     get:
       tags: [Admin]
@@ -312,6 +589,95 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/quests:
+    get:
+      tags: [Admin]
+      summary: Danh sách nhiệm vụ (admin)
+      description: Chỉ admin. Có thể tìm theo code, title hoặc description.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Nhiệm vụ tuần/tháng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestAdminListEnvelope' }
+              example:
+                success: true
+                data: [{ id: 1, code: weekly_lessons_5, title: Học 5 bài, description: Hoàn thành 5 bài học trong tuần này., period: weekly, metric: lessons_completed, target: 5, chest: bronze, is_active: true }]
+                message: Quest list retrieved
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Admin]
+      summary: Tạo nhiệm vụ (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestRequest' }
+            example: { code: weekly_lessons_5, title: Học 5 bài, description: Hoàn thành 5 bài học trong tuần này., period: weekly, metric: lessons_completed, target: 5, chest: bronze, is_active: true }
+      responses:
+        '201':
+          description: Nhiệm vụ đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestEnvelope' }
+              example: { success: true, data: { id: 9, code: weekly_lessons_5, title: Học 5 bài, description: Hoàn thành 5 bài học trong tuần này., period: weekly, metric: lessons_completed, target: 5, chest: bronze, is_active: true }, message: Quest created }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /api/progress/quests/{questId}:
+    put:
+      tags: [Admin]
+      summary: Cập nhật nhiệm vụ (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/QuestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestPatch' }
+            example: { title: Học 6 bài, target: 6 }
+      responses:
+        '200':
+          description: Nhiệm vụ đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestEnvelope' }
+              example: { success: true, data: { id: 9, code: weekly_lessons_5, title: Học 6 bài, description: Hoàn thành 5 bài học trong tuần này., period: weekly, metric: lessons_completed, target: 6, chest: bronze, is_active: true }, message: Quest updated }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Admin]
+      summary: Xóa nhiệm vụ (admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/QuestId'
+      responses:
+        '200':
+          description: Nhiệm vụ đã xóa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IdEnvelope' }
+              example: { success: true, data: { id: '9' }, message: Quest deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
 components:
   securitySchemes:
     bearerAuth:
@@ -320,6 +686,12 @@ components:
       bearerFormat: JWT
       description: JWT access token.
   parameters:
+    UserId:
+      in: path
+      name: id
+      required: true
+      description: ID số nguyên dương của học viên.
+      schema: { type: integer, format: int64, minimum: 1 }
     CourseId:
       in: path
       name: courseId
@@ -328,6 +700,11 @@ components:
     AchievementId:
       in: path
       name: achievementId
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+    QuestId:
+      in: path
+      name: questId
       required: true
       schema: { type: integer, format: int64, minimum: 1 }
   schemas:
@@ -362,10 +739,40 @@ components:
       properties:
         xp: { type: integer }
         streak: { type: integer }
-        hearts: { type: integer, minimum: 0, maximum: 5 }
+        hearts: { type: integer, minimum: 0, maximum: 65535 }
+        gems: { type: integer, minimum: 0 }
+        streak_freezes: { type: integer, minimum: 0, maximum: 255 }
         level: { type: integer }
         last_activity_date: { type: string, format: date, nullable: true }
         seconds_until_next_heart: { type: integer, minimum: 0 }
+    DailyProgress:
+      type: object
+      required: [goal, xp_today, percent, completed, streak]
+      properties:
+        goal: { type: integer, enum: [10, 20, 30, 50] }
+        xp_today: { type: integer, minimum: 0 }
+        percent: { type: integer, minimum: 0, maximum: 100 }
+        completed: { type: boolean }
+        streak: { type: integer, minimum: 0 }
+    DailyGoalRequest:
+      type: object
+      required: [daily_goal_xp]
+      properties:
+        daily_goal_xp: { type: integer, enum: [10, 20, 30, 50] }
+    MonthlyActivity:
+      type: object
+      required: [month, activities, current_streak]
+      properties:
+        month: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+        activities:
+          type: array
+          items:
+            type: object
+            required: [date, xp_earned]
+            properties:
+              date: { type: string, format: date }
+              xp_earned: { type: integer, minimum: 0 }
+        current_streak: { type: integer, minimum: 0 }
     MeEnvelope:
       allOf:
         - { $ref: '#/components/schemas/Envelope' }
@@ -464,6 +871,92 @@ components:
             completed_lessons: { type: integer }
             active_users_7_days: { type: integer }
             total_xp: { type: integer }
+            gems_distributed: { type: integer }
+            lesson_completion_rate: { type: number, minimum: 0, maximum: 100 }
+            chests_opened_7_days: { type: integer }
+            recent_activity:
+              type: array
+              items:
+                type: object
+                properties:
+                  type: { type: string, enum: [lesson_completed, achievement_unlocked, new_user] }
+                  user_id: { type: integer, format: int64 }
+                  user_name: { type: string }
+                  subject: { type: string }
+                  summary: { type: string }
+                  occurred_at: { type: string, format: date-time }
+    UserOverviewEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            user:
+             type: object
+             properties:
+               id: { type: integer, format: int64 }
+               email: { type: string, format: email }
+               name: { type: string }
+               avatar: { type: string, nullable: true }
+               role: { type: string, enum: [learner, admin] }
+               is_active: { type: boolean }
+               created_at: { type: string, format: date-time }
+            stats: { $ref: '#/components/schemas/UserStats' }
+            achievements: { type: array, items: { $ref: '#/components/schemas/Achievement' } }
+            units:
+             type: array
+             items:
+               type: object
+               properties:
+                 course_id: { type: integer, format: int64 }
+                 course_title: { type: string }
+                 unit_id: { type: integer, format: int64 }
+                 unit_title: { type: string }
+                 lessons_total: { type: integer }
+                 lessons_completed: { type: integer }
+            activity:
+             type: array
+             items:
+               type: object
+               properties:
+                 date: { type: string, format: date }
+                 xp_earned: { type: integer }
+                 lessons_completed: { type: integer }
+            quests:
+             type: array
+             items:
+               type: object
+               properties:
+                 id: { type: integer, format: int64 }
+                 title: { type: string }
+                 period: { type: string, enum: [weekly, monthly] }
+                 period_key: { type: string }
+                 progress: { type: integer }
+                 target: { type: integer }
+                 status: { type: string, enum: [in_progress, completed, claimed] }
+    GrantRewardsRequest:
+      type: object
+      minProperties: 1
+      properties:
+        xp: { type: integer, minimum: 0, maximum: 1000, default: 0 }
+        gems: { type: integer, minimum: 0, maximum: 1000, default: 0 }
+        hearts: { type: integer, minimum: 0, maximum: 1000, default: 0 }
+    GrantRewardsEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            user_id: { type: integer, format: int64 }
+            granted:
+             type: object
+             properties:
+               xp: { type: integer }
+               gems: { type: integer }
+               hearts: { type: integer }
+            stats: { $ref: '#/components/schemas/UserStats' }
     TimeseriesPoint:
       type: object
       required: [date, new_users, completed_lessons, active_users]
@@ -506,6 +999,129 @@ components:
         - { $ref: '#/components/schemas/Envelope' }
       properties:
         data: { type: object, properties: { id: { type: string } } }
+    Quest:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string, maxLength: 100 }
+        title: { type: string, maxLength: 150 }
+        description: { type: string, maxLength: 500 }
+        period: { type: string, enum: [weekly, monthly] }
+        metric: { type: string, enum: [lessons_completed, xp_earned, perfect_lessons, streak_days, review_correct] }
+        target: { type: integer, minimum: 1 }
+        chest: { type: string, enum: [bronze, silver, gold] }
+        progress: { type: integer, minimum: 0 }
+        completed_at: { type: string, format: date-time, nullable: true }
+        claimed_at: { type: string, format: date-time, nullable: true }
+        status: { type: string, enum: [in_progress, completed, claimed] }
+        is_active: { type: boolean }
+    QuestListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            period: { type: string, enum: [weekly, monthly] }
+            period_key: { type: string, example: '2026-W53' }
+            seconds_remaining: { type: integer, minimum: 0 }
+            quests: { type: array, items: { $ref: '#/components/schemas/Quest' } }
+            bonus_chest:
+              type: object
+              properties:
+                chest: { type: string, enum: [gold] }
+                eligible: { type: boolean }
+                claimed_at: { type: string, format: date-time, nullable: true }
+                status: { type: string, enum: [in_progress, completed, claimed] }
+    QuestReward:
+      type: object
+      properties:
+        type: { type: string, enum: [gems, xp, hearts, streak_freeze] }
+        amount: { type: integer, minimum: 0 }
+    RewardEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            quest_id: { type: integer, format: int64 }
+            period: { type: string, enum: [weekly, monthly] }
+            period_key: { type: string }
+            reward: { $ref: '#/components/schemas/QuestReward' }
+            stats: { $ref: '#/components/schemas/UserStats' }
+    PeriodRequest:
+      type: object
+      required: [period]
+      properties:
+        period: { type: string, enum: [weekly, monthly] }
+    ShopItem:
+      type: object
+      properties:
+        code: { type: string, enum: [heart, heart_full, streak_freeze] }
+        title: { type: string }
+        description: { type: string }
+        cost_gems: { type: integer }
+        owned: { type: integer }
+        available: { type: boolean }
+    ShopEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            gems: { type: integer }
+            items: { type: array, items: { $ref: '#/components/schemas/ShopItem' } }
+    ShopBuyRequest:
+      type: object
+      required: [item_code]
+      properties:
+        item_code: { type: string, enum: [heart, heart_full, streak_freeze] }
+    ShopBuyEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data:
+          type: object
+          properties:
+            item_code: { type: string }
+            cost_gems: { type: integer }
+            stats: { $ref: '#/components/schemas/UserStats' }
+    QuestRequest:
+      type: object
+      required: [code, title, description, period, metric, target, chest]
+      properties:
+        code: { type: string, pattern: '^[a-z0-9_]{3,100}$' }
+        title: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: string, minLength: 1, maxLength: 500 }
+        period: { type: string, enum: [weekly, monthly] }
+        metric: { type: string, enum: [lessons_completed, xp_earned, perfect_lessons, streak_days, review_correct] }
+        target: { type: integer, minimum: 1, maximum: 1000000 }
+        chest: { type: string, enum: [bronze, silver, gold] }
+        is_active: { type: boolean, default: true }
+    QuestPatch:
+      type: object
+      minProperties: 1
+      properties:
+        code: { type: string, pattern: '^[a-z0-9_]{3,100}$' }
+        title: { type: string, minLength: 1, maxLength: 150 }
+        description: { type: string, minLength: 1, maxLength: 500 }
+        period: { type: string, enum: [weekly, monthly] }
+        metric: { type: string, enum: [lessons_completed, xp_earned, perfect_lessons, streak_days, review_correct] }
+        target: { type: integer, minimum: 1, maximum: 1000000 }
+        chest: { type: string, enum: [bronze, silver, gold] }
+        is_active: { type: boolean }
+    QuestEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { $ref: '#/components/schemas/Quest' }
+    QuestAdminListEnvelope:
+      allOf:
+        - { $ref: '#/components/schemas/Envelope' }
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Quest' } }
   responses:
     BadRequest:
       description: Tham số hoặc dữ liệu không hợp lệ.

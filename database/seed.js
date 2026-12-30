@@ -372,11 +372,11 @@ const achievements = [
 ];
 
 const learners = [
-  { email: 'learner1@example.com', name: 'Nguyễn Minh Anh', xp: 320, streak: 12, hearts: 5, activeDaysAgo: 0, lessons: 1, achievements: ['first_lesson', 'streak_7', 'xp_100'] },
-  { email: 'learner2@example.com', name: 'Trần Gia Bảo', xp: 245, streak: 7, hearts: 4, activeDaysAgo: 0, lessons: 2, achievements: ['first_lesson', 'streak_7', 'xp_100'] },
-  { email: 'learner3@example.com', name: 'Lê Khánh Linh', xp: 180, streak: 5, hearts: 3, activeDaysAgo: 1, lessons: 3, achievements: ['first_lesson', 'streak_3', 'xp_100'] },
-  { email: 'learner4@example.com', name: 'Phạm Đức Huy', xp: 95, streak: 3, hearts: 5, activeDaysAgo: 0, lessons: 1, achievements: ['first_lesson', 'streak_3'] },
-  { email: 'learner5@example.com', name: 'Võ Thu Hà', xp: 60, streak: 2, hearts: 2, activeDaysAgo: 2, lessons: 2, achievements: ['first_lesson'] },
+  { email: 'learner1@example.com', name: 'Nguyễn Minh Anh', xp: 320, streak: 12, hearts: 5, activeDaysAgo: 0, activityDays: [{ daysAgo: 0, xp: 20 }, { daysAgo: 1, xp: 15 }, { daysAgo: 2, xp: 10 }], lessons: 1, achievements: ['first_lesson', 'streak_7', 'xp_100'] },
+  { email: 'learner2@example.com', name: 'Trần Gia Bảo', xp: 245, streak: 7, hearts: 4, activeDaysAgo: 0, activityDays: [{ daysAgo: 0, xp: 10 }, { daysAgo: 1, xp: 20 }], lessons: 2, achievements: ['first_lesson', 'streak_7', 'xp_100'] },
+  { email: 'learner3@example.com', name: 'Lê Khánh Linh', xp: 180, streak: 5, hearts: 3, activeDaysAgo: 1, activityDays: [{ daysAgo: 1, xp: 10 }, { daysAgo: 2, xp: 5 }], lessons: 3, achievements: ['first_lesson', 'streak_3', 'xp_100'] },
+  { email: 'learner4@example.com', name: 'Phạm Đức Huy', xp: 95, streak: 3, hearts: 5, activeDaysAgo: 0, activityDays: [{ daysAgo: 0, xp: 15 }], lessons: 1, achievements: ['first_lesson', 'streak_3'] },
+  { email: 'learner5@example.com', name: 'Võ Thu Hà', xp: 60, streak: 2, hearts: 2, activeDaysAgo: 2, activityDays: [{ daysAgo: 2, xp: 10 }, { daysAgo: 3, xp: 5 }], lessons: 2, achievements: ['first_lesson'] },
 ];
 
 function multipleChoice(questionText, correct, wrong, explanation) {
@@ -606,6 +606,21 @@ async function seedLearners(connection, lessonIds) {
        VALUES (?, ?, ?, ?)`,
       [userId, learner.xp, learner.streak, learner.hearts],
     );
+    for (const activity of learner.activityDays) {
+      const activityDate = new Date();
+      activityDate.setHours(0, 0, 0, 0);
+      activityDate.setDate(activityDate.getDate() - activity.daysAgo);
+      const date = [
+        activityDate.getFullYear(),
+        String(activityDate.getMonth() + 1).padStart(2, '0'),
+        String(activityDate.getDate()).padStart(2, '0'),
+      ].join('-');
+      await connection.execute(
+        `INSERT IGNORE INTO user_daily_activity (user_id, activity_date, xp_earned, lessons_completed)
+         VALUES (?, ?, ?, ?)`,
+        [userId, date, activity.xp, activity.xp > 0 ? 1 : 0],
+      );
+    }
     const [seedXpRows] = await connection.execute(
       `SELECT id FROM xp_history WHERE user_id = ? AND source = 'seed-data' LIMIT 1`,
       [userId],

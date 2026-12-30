@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react';
 import {
-  Activity, Award, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Command,
+  Activity, Archive, Award, BarChart3, BookOpen, ChevronDown, ChevronRight, Command,
   LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search,
   Sun, Users, X, Zap,
 } from 'lucide-react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/AuthContext';
 import { IconButton } from '../components/ui';
+import useDebounce from '../hooks/useDebounce';
+import { api } from '../services/api';
 
 const links = [
   { path: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
   { path: '/users', label: 'Người dùng', icon: Users },
   { path: '/courses', label: 'Khóa học', icon: BookOpen },
   { path: '/questions', label: 'Câu hỏi', icon: Activity },
+  { path: '/stats', label: 'Thống kê', icon: BarChart3 },
+  { path: '/quests', label: 'Nhiệm vụ', icon: Archive },
   { path: '/achievements', label: 'Thành tựu', icon: Award },
 ];
 
@@ -24,6 +28,9 @@ export default function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchResults, setSearchResults] = useState({ users: [], courses: [] });
+  const searchQuery = useDebounce(search.trim(), 220);
   const [theme, setTheme] = useState(() => localStorage.getItem('admin-theme') || 'light');
   const active = links.find((item) => location.pathname.startsWith(item.path)) || links[0];
   const displayName = user?.name || user?.display_name || user?.email || 'Quản trị viên';
@@ -34,9 +41,49 @@ export default function AppLayout() {
   }, [theme]);
   useEffect(() => setMobileOpen(false), [location.pathname]);
 
+  useEffect(() => {
+    let activeRequest = true;
+    if (!searchQuery) {
+      setSearchResults({ users: [], courses: [] });
+      return () => { activeRequest = false; };
+    }
+    Promise.all([
+      api.get('/api/auth/users', { params: { page: 1, limit: 5, search: searchQuery } }),
+      api.get('/api/courses', { params: { include_unpublished: true, search: searchQuery } }),
+    ]).then(([usersResponse, coursesResponse]) => {
+      if (activeRequest) {
+        setSearchResults({
+          users: usersResponse.data.data.users || [],
+          courses: (coursesResponse.data.data || []).slice(0, 5),
+        });
+        setSearchOpen(true);
+      }
+    }).catch(() => {
+      if (activeRequest) setSearchResults({ users: [], courses: [] });
+    });
+    return () => { activeRequest = false; };
+  }, [searchQuery]);
+
   function submitSearch(event) {
     event.preventDefault();
-    navigate(`/users?search=${encodeURIComponent(search.trim())}`);
+    if (searchResults.users.length) {
+      navigate(`/users?search=${encodeURIComponent(search.trim())}`);
+    } else if (searchResults.courses.length) {
+      navigate(`/courses/${searchResults.courses[0].id}`);
+    } else if (search.trim()) {
+      navigate(`/users?search=${encodeURIComponent(search.trim())}`);
+    }
+    setSearchOpen(false);
+  }
+
+  function openUserResult(person) {
+    navigate(`/users?search=${encodeURIComponent(person.email)}`);
+    setSearchOpen(false);
+  }
+
+  function openCourseResult(course) {
+    navigate(`/courses/${course.id}`);
+    setSearchOpen(false);
   }
 
   function toggleCollapsed() {
@@ -51,7 +98,7 @@ export default function AppLayout() {
       {mobileOpen && <button className="drawer-scrim" aria-label="Đóng menu" onClick={() => setMobileOpen(false)} />}
       <aside className={`sidebar ${mobileOpen ? 'sidebar-mobile-open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark"><BookOpen size={21} strokeWidth={2.2} /></div>
+          <div className="brand-mark"><img src="/icon.png" alt="" /></div>
           {!collapsed && <div className="brand-copy"><strong>English Learning</strong><span>Admin</span></div>}
           <button className="mobile-close" onClick={() => setMobileOpen(false)} aria-label="Đóng menu"><X size={19} /></button>
         </div>
@@ -67,7 +114,14 @@ export default function AppLayout() {
         <header className="topbar">
           <div className="topbar-left"><IconButton className="mobile-menu-button" label="Mở menu" onClick={() => setMobileOpen(true)}><Menu size={20} /></IconButton><div><span className="breadcrumb-muted">Trang quản trị</span><ChevronRight size={14} /><strong>{active.label}</strong></div></div>
           <div className="topbar-actions">
-            <form className="global-search" onSubmit={submitSearch}><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm người dùng..." /><kbd><Command size={11} /> K</kbd></form>
+            <div className="global-search-wrap">
+              <form className="global-search" onSubmit={submitSearch}><Search size={17} /><input value={search} onFocus={() => setSearchOpen(true)} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setSearchOpen(false); }} placeholder="Tìm người dùng, khóa học..." /><kbd><Command size={11} /> K</kbd></form>
+              {searchOpen && searchQuery && <div className="global-search-results">
+                {searchResults.users.length > 0 && <><div className="search-result-label">Người dùng</div>{searchResults.users.map((person) => <button key={person.id} onClick={() => openUserResult(person)}><span className="search-result-avatar">{(person.name || person.email).charAt(0).toUpperCase()}</span><span><b>{person.name || `Người dùng #${person.id}`}</b><small>{person.email}</small></span></button>)}</>}
+                {searchResults.courses.length > 0 && <><div className="search-result-label">Khóa học</div>{searchResults.courses.map((course) => <button key={course.id} onClick={() => openCourseResult(course)}><BookOpen size={16} /><span><b>{course.title}</b><small>{course.language_code || 'en'}</small></span></button>)}</>}
+                {!searchResults.users.length && !searchResults.courses.length && <div className="search-no-results">Không tìm thấy người dùng hoặc khóa học.</div>}
+              </div>}
+            </div>
             <IconButton label={theme === 'light' ? 'Bật giao diện tối' : 'Bật giao diện sáng'} onClick={() => setTheme((value) => value === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</IconButton>
             <div className="profile-menu-wrap">
               <button className="profile-trigger" onClick={() => setProfileOpen((value) => !value)}><span className="profile-avatar">{displayName.charAt(0).toUpperCase()}</span><span className="profile-label"><b>{displayName}</b><small>Quản trị viên</small></span><ChevronDown size={15} /></button>

@@ -1,5 +1,14 @@
-import { NavigationContainer } from '@react-navigation/native';
+import { DefaultTheme, DarkTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useFonts } from 'expo-font';
+import {
+  Nunito_400Regular,
+  Nunito_500Medium,
+  Nunito_600SemiBold,
+  Nunito_700Bold,
+  Nunito_800ExtraBold,
+  Nunito_900Black,
+} from '@expo-google-fonts/nunito';
 import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 import { useEffect } from 'react';
@@ -12,12 +21,26 @@ import { SignInScreen, SignUpScreen } from './src/screens/AuthScreen';
 import HeartsScreen from './src/screens/HeartsScreen';
 import LessonScreen from './src/screens/LessonScreen';
 import ResultScreen from './src/screens/ResultScreen';
-import { colors } from './src/theme';
+import ShopScreen from './src/screens/ShopScreen';
+import { ThemeProvider, useTheme } from './src/theme';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 function NavigationRoot() {
   const { accessToken, loading } = useAuth();
+  const { colors, mode } = useTheme();
+  const navigationTheme = {
+    ...(mode === 'dark' ? DarkTheme : DefaultTheme),
+    colors: {
+      ...(mode === 'dark' ? DarkTheme.colors : DefaultTheme.colors),
+      background: colors.background,
+      card: colors.white,
+      border: colors.line,
+      text: colors.ink,
+      primary: colors.green,
+      notification: colors.red,
+    },
+  };
 
   if (loading) {
     return (
@@ -28,8 +51,8 @@ function NavigationRoot() {
   }
 
   return (
-    <NavigationContainer>
-      <StatusBar style="dark" />
+    <NavigationContainer theme={navigationTheme}>
+      <StatusBar style={colors.background === '#10191E' ? 'light' : 'dark'} />
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -43,6 +66,7 @@ function NavigationRoot() {
             <Stack.Screen name="Lesson" component={LessonScreen} />
             <Stack.Screen name="Result" component={ResultScreen} />
             <Stack.Screen name="Hearts" component={HeartsScreen} />
+            <Stack.Screen name="Shop" component={ShopScreen} />
           </>
         ) : (
           <>
@@ -56,6 +80,15 @@ function NavigationRoot() {
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({
+    Nunito_400Regular,
+    Nunito_500Medium,
+    Nunito_600SemiBold,
+    Nunito_700Bold,
+    Nunito_800ExtraBold,
+    Nunito_900Black,
+  });
+
   useEffect(() => {
     void initializeApiUrl();
     void configureAudioModeOnce().catch((error: unknown) => {
@@ -63,9 +96,15 @@ export default function App() {
     });
   }, []);
 
+  if (!fontsLoaded && !fontError) {
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6FAFB' }}><ActivityIndicator size="large" color="#58CC02" /></View>;
+  }
+
   return (
-    <AuthProvider>
-      <NavigationRoot />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <NavigationRoot />
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
