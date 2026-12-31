@@ -9,7 +9,7 @@ import { Panel } from '../components/Panel';
 import { Screen } from '../components/Screen';
 import { api, getErrorMessage } from '../services/api';
 import { useAuth } from '../store/AuthContext';
-import { useTheme, useThemedStyles } from '../theme';
+import { typography, useTheme, useThemedStyles } from '../theme';
 import { LeaderboardEntry } from '../types/api';
 import { AppTabParamList } from '../navigation/types';
 import { Mascot } from '../components/Mascot';
@@ -168,13 +168,13 @@ export default function LeaderboardScreen() {
 }
 
 const useStyles = useThemedStyles((colors) => StyleSheet.create({
-  content: { paddingHorizontal: 19, paddingTop: 8, paddingBottom: 24 },
+  content: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 24, gap: 14 },
   header: { marginBottom: 19 },
-  eyebrow: { color: colors.purple, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
-  title: { marginTop: 6, color: colors.ink, fontSize: 23, fontWeight: '900' },
-  subtitle: { marginTop: 5, color: colors.muted, fontSize: 12 },
-  tabs: { flexDirection: 'row', gap: 7, marginBottom: 19, padding: 5, borderRadius: 16, backgroundColor: colors.soft },
-  tab: { flex: 1, paddingVertical: 10, borderRadius: 12, color: colors.muted, fontWeight: '800', textAlign: 'center', overflow: 'hidden' },
+  eyebrow: { color: colors.purple, fontSize: 14, fontWeight: '900', letterSpacing: 1 },
+  title: { marginTop: 6, color: colors.ink, fontSize: typography.pageTitle, fontWeight: '900' },
+  subtitle: { marginTop: 5, color: colors.muted, fontSize: 16 },
+  tabs: { flexDirection: 'row', gap: 8, padding: 5, borderRadius: 16, backgroundColor: colors.soft },
+  tab: { flex: 1, minHeight: 52, paddingVertical: 13, borderRadius: 12, color: colors.muted, fontWeight: '800', textAlign: 'center', overflow: 'hidden' },
   activeTab: { color: colors.ink, backgroundColor: colors.white, elevation: 1 },
   podium: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 8, marginBottom: 19 },
   podiumItem: { width: '30%', alignItems: 'center', justifyContent: 'flex-end' },
@@ -183,32 +183,32 @@ const useStyles = useThemedStyles((colors) => StyleSheet.create({
   winnerAvatar: { width: 58, height: 58, borderColor: '#F2BE32', borderWidth: 4, shadowColor: '#E9AF18', shadowOpacity: 0.3, shadowRadius: 7, shadowOffset: { width: 0, height: 2 }, elevation: 5 },
   avatarImage: { width: '100%', height: '100%', borderRadius: 30 },
   avatarLetter: { color: colors.greenDark, fontWeight: '900', fontSize: 16 },
-  podiumName: { width: '100%', color: colors.ink, fontSize: 10, fontWeight: '800', textAlign: 'center' },
-  podiumXp: { color: colors.muted, fontSize: 9, marginTop: 3, marginBottom: 6 },
+  podiumName: { width: '100%', color: colors.ink, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  podiumXp: { color: colors.muted, fontSize: 14, marginTop: 3, marginBottom: 6 },
   podiumBase: { width: '100%', height: 38, alignItems: 'center', justifyContent: 'center', borderTopLeftRadius: 12, borderTopRightRadius: 12 },
   winnerBase: { height: 48, borderWidth: 2, borderBottomWidth: 0, borderColor: '#F2BE32', backgroundColor: '#FFEAA0' },
   podiumRank: { color: colors.ink, fontSize: 18, fontWeight: '900' },
   listPanel: { paddingHorizontal: 13, paddingVertical: 8 },
   listTitleRow: { paddingHorizontal: 4, paddingVertical: 9 },
-  listTitle: { color: colors.ink, fontSize: 14, fontWeight: '900' },
-  listSubtitle: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  row: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: '#EFF3F4' },
+  listTitle: { color: colors.ink, fontSize: typography.cardTitle, fontWeight: '900' },
+  listSubtitle: { color: colors.muted, fontSize: 14, marginTop: 3 },
+  row: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: 1, borderTopColor: colors.line },
   currentRow: { marginHorizontal: -5, paddingHorizontal: 5, borderRadius: 12, backgroundColor: colors.greenPale },
-  rank: { width: 21, color: colors.muted, fontSize: 12, fontWeight: '900', textAlign: 'center' },
+  rank: { width: 25, color: colors.muted, fontSize: 14, fontWeight: '900', textAlign: 'center' },
   avatar: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 18, backgroundColor: colors.greenPale },
   person: { flex: 1 },
-  personName: { color: colors.ink, fontSize: 12, fontWeight: '800' },
-  personSub: { marginTop: 3, color: colors.muted, fontSize: 9 },
-  xp: { color: colors.ink, fontSize: 11, fontWeight: '900' },
+  personName: { color: colors.ink, fontSize: 16, fontWeight: '800' },
+  personSub: { marginTop: 3, color: colors.muted, fontSize: 14 },
+  xp: { color: colors.ink, fontSize: 14, fontWeight: '900' },
   currentText: { color: colors.greenDark },
   myRank: { marginTop: 14, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, borderWidth: 1, borderColor: '#E6DFFF', backgroundColor: '#F6F2FF' },
-  myRankText: { flex: 1, color: colors.ink, fontSize: 12, fontWeight: '800' },
+  myRankText: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '800' },
   myRankValue: { color: colors.purple, fontSize: 14, fontWeight: '900' },
-  myXp: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  myXp: { color: colors.muted, fontSize: 14, fontWeight: '700' },
   loading: { paddingVertical: 50, alignItems: 'center' },
   empty: { alignItems: 'center', paddingVertical: 42 },
   emptyTitle: { marginTop: 10, color: colors.ink, fontSize: 16, fontWeight: '900' },
   errorPanel: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  errorText: { flex: 1, color: colors.red, fontSize: 11 },
-  retry: { color: colors.greenDark, fontWeight: '900', fontSize: 12 },
+  errorText: { flex: 1, color: colors.red, fontSize: 14 },
+  retry: { color: colors.greenDark, fontWeight: '900', fontSize: 14 },
 }));

@@ -10,6 +10,19 @@ const defaultQuests = [
   ['monthly_streak_15', 'Streak 15 ngày', 'Duy trì chuỗi học liên tục 15 ngày.', 'monthly', 'streak_days', 15, 'gold'],
   ['monthly_perfect_8', 'Tám bài hoàn hảo', 'Hoàn thành 8 bài học đạt điểm tối đa trong tháng này.', 'monthly', 'perfect_lessons', 8, 'gold'],
 ];
+const mysqlLatin1Extensions = new Set([
+  0x20ac, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6,
+  0x2030, 0x0160, 0x2039, 0x0152, 0x017d, 0x2018, 0x2019, 0x201c,
+  0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a,
+  0x0153, 0x017e, 0x0178,
+]);
+
+function isMysqlLatin1Text(value) {
+  return [...value].every((character) => {
+    const codePoint = character.codePointAt(0);
+    return codePoint <= 0xff || mysqlLatin1Extensions.has(codePoint);
+  });
+}
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || '127.0.0.1',
@@ -17,6 +30,7 @@ const pool = mysql.createPool({
   database: process.env.DB_NAME || 'english_learning',
   user: process.env.DB_USER || 'english_app',
   password: process.env.DB_PASSWORD || 'english_password',
+  charset: 'utf8mb4',
   allowPublicKeyRetrieval: true,
   waitForConnections: true,
   connectionLimit: 5,
@@ -202,6 +216,90 @@ async function ensureSchema() {
     );
   }
   await ensureIndex('user_stats', 'idx_user_stats_last_activity', 'last_activity_date');
+  await repairMojibakeOnce();
 }
 
-module.exports = { pool, ensureSchema };
+async function repairMojibakeOnce() {
+  const connection = await pool.getConnection();
+  try {
+    await connection.query('SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci');
+    await connection.query(
+      `CREATE TABLE IF NOT EXISTS schema_migrations (
+         migration_key VARCHAR(100) NOT NULL,
+         applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+         PRIMARY KEY (migration_key)
+       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    );
+    const [applied] = await connection.execute(
+      'SELECT migration_key FROM schema_migrations WHERE migration_key = ? LIMIT 1',
+      ['utf8_mojibake_repair_v1'],
+    );
+    if (applied.length > 0) return;
+
+    await connection.beginTransaction();
+    let updatedValues = 0;
+    let skippedValues = 0;
+    try {
+      const [textColumns] = await connection.query(
+        `SELECT TABLE_NAME, COLUMN_NAME
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND DATA_TYPE IN ('char', 'varchar', 'tinytext', 'text', 'mediumtext', 'longtext')
+         ORDER BY TABLE_NAME, ORDINAL_POSITION`,
+      );
+      const mojibakeMarkers = [
+        'C383',
+        'C382',
+        'C3A1C2BB',
+        'C3A1C2BA',
+        'C3A2E282',
+        'C384E28098',
+        'C384E28099',
+        'C386',
+      ];
+      const mojibakePattern = `^(?:[0-9A-F]{2})*(${mojibakeMarkers.join('|')})`;
+
+      for (const { TABLE_NAME: tableName, COLUMN_NAME: columnName } of textColumns) {
+        const table = `\`${tableName.replace(/`/g, '``')}\``;
+        const column = `\`${columnName.replace(/`/g, '``')}\``;
+        const [values] = await connection.execute(
+          `SELECT DISTINCT HEX(${column}) AS original_hex,
+                  ${column} AS original,
+                  CONVERT(CAST(CONVERT(${column} USING latin1) AS BINARY) USING utf8mb4) AS repaired
+           FROM ${table}
+           WHERE ${column} IS NOT NULL AND HEX(${column}) REGEXP ?`,
+          [mojibakePattern],
+        );
+
+        for (const { original, repaired } of values) {
+          if (typeof original !== 'string' || typeof repaired !== 'string' || !isMysqlLatin1Text(original)) {
+            skippedValues += 1;
+            continue;
+          }
+          if (original === repaired) continue;
+
+          const [result] = await connection.execute(
+            `UPDATE ${table} SET ${column} = ? WHERE BINARY ${column} = BINARY ?`,
+            [repaired, original],
+          );
+          updatedValues += result.affectedRows;
+        }
+      }
+
+      await connection.execute(
+        'INSERT INTO schema_migrations (migration_key) VALUES (?)',
+        ['utf8_mojibake_repair_v1'],
+      );
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    }
+
+    console.info(`UTF-8 text repair completed: ${updatedValues} values updated, ${skippedValues} ambiguous values skipped.`);
+  } finally {
+    connection.release();
+  }
+}
+
+module.exports = { pool, ensureSchema, repairMojibakeOnce };

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  Activity, Archive, Award, BarChart3, BookOpen, ChevronDown, ChevronRight, Command,
+  Activity, Archive, Award, BarChart3, BookOpen, ChevronRight, Command,
   LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search,
   Sun, Users, X, Zap,
 } from 'lucide-react';
@@ -9,6 +9,7 @@ import { useAuth } from '../hooks/AuthContext';
 import { IconButton } from '../components/ui';
 import useDebounce from '../hooks/useDebounce';
 import { api } from '../services/api';
+import BrandLogo from '../components/BrandLogo';
 
 const links = [
   { path: '/dashboard', label: 'Tổng quan', icon: LayoutDashboard },
@@ -27,6 +28,7 @@ export default function AppLayout() {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('admin-sidebar-collapsed') === 'true');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const profileMenuRef = useRef(null);
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchResults, setSearchResults] = useState({ users: [], courses: [] });
@@ -40,6 +42,22 @@ export default function AppLayout() {
     localStorage.setItem('admin-theme', theme);
   }, [theme]);
   useEffect(() => setMobileOpen(false), [location.pathname]);
+
+  useEffect(() => {
+    if (!profileOpen) return undefined;
+    function handlePointerDown(event) {
+      if (!profileMenuRef.current?.contains(event.target)) setProfileOpen(false);
+    }
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') setProfileOpen(false);
+    }
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [profileOpen]);
 
   useEffect(() => {
     let activeRequest = true;
@@ -98,7 +116,7 @@ export default function AppLayout() {
       {mobileOpen && <button className="drawer-scrim" aria-label="Đóng menu" onClick={() => setMobileOpen(false)} />}
       <aside className={`sidebar ${mobileOpen ? 'sidebar-mobile-open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark"><img src="/icon.png" alt="" /></div>
+          <div className="brand-mark"><BrandLogo /></div>
           {!collapsed && <div className="brand-copy"><strong>English Learning</strong><span>Admin</span></div>}
           <button className="mobile-close" onClick={() => setMobileOpen(false)} aria-label="Đóng menu"><X size={19} /></button>
         </div>
@@ -123,8 +141,8 @@ export default function AppLayout() {
               </div>}
             </div>
             <IconButton label={theme === 'light' ? 'Bật giao diện tối' : 'Bật giao diện sáng'} onClick={() => setTheme((value) => value === 'light' ? 'dark' : 'light')}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</IconButton>
-            <div className="profile-menu-wrap">
-              <button className="profile-trigger" onClick={() => setProfileOpen((value) => !value)}><span className="profile-avatar">{displayName.charAt(0).toUpperCase()}</span><span className="profile-label"><b>{displayName}</b><small>Quản trị viên</small></span><ChevronDown size={15} /></button>
+            <div className="profile-menu-wrap" ref={profileMenuRef}>
+              <button className="profile-trigger" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}><span className="profile-avatar">{displayName.charAt(0).toUpperCase()}</span><span className="profile-label"><b>{displayName}</b><small>Quản trị viên</small></span></button>
               {profileOpen && <div className="profile-popover"><div className="popover-identity"><b>{displayName}</b><small>{user?.email}</small></div><button onClick={() => { setProfileOpen(false); logout(); }}><LogOut size={16} /> Đăng xuất</button></div>}
             </div>
           </div>

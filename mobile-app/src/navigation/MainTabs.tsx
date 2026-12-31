@@ -8,7 +8,7 @@ import LearnScreen from '../screens/LearnScreen';
 import QuestsScreen from '../screens/QuestsScreen';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
 import ProfileScreen from '../screens/ProfileScreen';
-import { useTheme } from '../theme';
+import { typography, useTheme } from '../theme';
 
 const Tab = createBottomTabNavigator<AppTabParamList>();
 
@@ -26,10 +26,9 @@ const tabLabels: Record<keyof AppTabParamList, string> = {
   Profile: 'Hồ sơ',
 };
 
-function TabIcon({ name, color, size, focused }: {
+function TabIcon({ name, color, focused }: {
   name: keyof typeof Feather.glyphMap;
   color: string;
-  size: number;
   focused: boolean;
 }) {
   const scale = useSharedValue(focused ? 1.08 : 1);
@@ -38,7 +37,7 @@ function TabIcon({ name, color, size, focused }: {
     scale.value = withSpring(focused ? 1.12 : 1, { damping: 13, stiffness: 220 });
   }, [focused, scale]);
 
-  return <Animated.View style={style}><Feather name={name} size={size + 1} color={color} /></Animated.View>;
+  return <Animated.View style={style}><Feather name={name} size={typography.tabIcon} color={color} /></Animated.View>;
 }
 
 export function MainTabs() {
@@ -54,9 +53,9 @@ export function MainTabs() {
         headerShown: false,
         tabBarActiveTintColor: colors.greenDark,
         tabBarInactiveTintColor: colors.muted,
-        tabBarLabelStyle: { fontFamily: 'Nunito_700Bold', fontWeight: '700', fontSize: 12, marginBottom: 4 },
+        tabBarLabelStyle: { fontFamily: 'Nunito_700Bold', fontWeight: '700', fontSize: typography.tabLabel, marginBottom: 4 },
         tabBarStyle: {
-          height: 66,
+          height: 76,
           paddingTop: 7,
           paddingBottom: 7,
           borderTopColor: colors.line,
@@ -66,8 +65,8 @@ export function MainTabs() {
           shadowOpacity: 0.06,
           shadowRadius: 12,
         },
-        tabBarIcon: ({ color, size, focused }) => (
-          <TabIcon name={tabIcons[route.name]} size={size} color={color} focused={focused} />
+        tabBarIcon: ({ color, focused }) => (
+          <TabIcon name={tabIcons[route.name]} color={color} focused={focused} />
         ),
         tabBarLabel: tabLabels[route.name],
       })}

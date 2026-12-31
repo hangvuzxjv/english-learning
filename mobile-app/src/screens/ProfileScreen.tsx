@@ -14,7 +14,7 @@ import { useAuth } from '../store/AuthContext';
 import { api, getErrorMessage } from '../services/api';
 import { Achievement, MonthlyActivity, ProgressStats, User } from '../types/api';
 import { AppTabParamList, RootStackParamList } from '../navigation/types';
-import { useTheme, useThemedStyles } from '../theme';
+import { typography, useTheme, useThemedStyles } from '../theme';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { Mascot } from '../components/Mascot';
 import * as Haptics from 'expo-haptics';
@@ -163,6 +163,7 @@ export default function ProfileScreen() {
   const displayName = user?.display_name || stats?.name || 'Người học';
   const activityDates = new Set((activity?.activities || []).map((item) => item.date.slice(0, 10)));
   const longestMonthlyStreak = getLongestActivityStreak(viewMonth, activityDates);
+  const levelProgress = (stats?.xp ?? 0) % 100;
   const dayCount = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 0).getDate();
   const firstWeekday = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1).getDay();
   const calendarDays: (number | null)[] = [
@@ -205,16 +206,24 @@ export default function ProfileScreen() {
             <View style={styles.statDivider} />
             <View style={styles.statItem}><Text style={styles.statValue}>Cấp {stats?.level ?? 1}</Text><Text style={styles.statLabel}>Trình độ</Text></View>
           </View>
+          <View style={styles.levelProgress}>
+            <View style={styles.levelProgressHeading}>
+              <Text style={styles.levelProgressLabel}>Tiến độ lên cấp</Text>
+              <Text style={styles.levelProgressValue}>{levelProgress}/100 XP</Text>
+            </View>
+            <View style={styles.levelTrack}>
+              <View style={[styles.levelFill, { width: `${levelProgress}%` }]} />
+            </View>
+          </View>
         </Panel>
         <Pressable onPress={() => navigation.navigate('Shop')}>
           <Panel style={styles.walletCard}>
-            <View style={styles.walletIcon}><Feather name="hexagon" size={20} color={colors.blue} /></View>
+            <View style={styles.walletIcon}><Feather name="shopping-bag" size={22} color={colors.greenDark} /></View>
             <View style={styles.walletCopy}>
-              <Text style={styles.walletTitle}>{stats?.gems ?? 0} kim cương</Text>
-              <Text style={styles.walletDescription}>{stats?.streak_freezes ?? 0}/2 băng bảo vệ streak</Text>
+              <Text style={styles.walletTitle}>Cửa hàng</Text>
+              <Text style={styles.walletDescription}>{stats?.gems ?? 0} kim cương · {stats?.streak_freezes ?? 0}/2 băng streak</Text>
             </View>
-            <Text style={styles.walletAction}>Cửa hàng</Text>
-            <Feather name="chevron-right" size={18} color={colors.muted} />
+            <Feather name="arrow-right" size={20} color={colors.greenDark} />
           </Panel>
         </Pressable>
 
@@ -284,13 +293,11 @@ export default function ProfileScreen() {
                         accessibilityLabel={`${day}, ${learned ? 'đã học' : 'chưa học'}${today ? ', hôm nay' : ''}`}
                         style={[
                           styles.calendarDay,
-                          learned && styles.learnedDay,
                           today && styles.todayDay,
                         ]}
                       >
-                        {learned
-                          ? <MaterialCommunityIcons name="fire" size={16} color={colors.white} />
-                          : <Text style={[styles.dayNumber, today && styles.todayNumber]}>{day}</Text>}
+                        <Text style={styles.dayNumber}>{day}</Text>
+                        {learned && <MaterialCommunityIcons style={styles.calendarFlame} name="fire" size={11} color={colors.green} />}
                       </View>
                     );
                   })}
@@ -380,81 +387,85 @@ export default function ProfileScreen() {
 }
 
 const useStyles = useThemedStyles((colors) => StyleSheet.create({
-  content: { paddingHorizontal: 19, paddingTop: 22, paddingBottom: 28 },
-  eyebrow: { color: colors.purple, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
-  title: { marginTop: 6, marginBottom: 18, color: colors.ink, fontSize: 23, fontWeight: '900' },
+  content: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 28, gap: 16 },
+  eyebrow: { color: colors.purple, fontSize: 14, fontWeight: '900', letterSpacing: 1 },
+  title: { marginTop: 4, marginBottom: 4, color: colors.ink, fontSize: typography.pageTitle, fontWeight: '900' },
   profileCard: { padding: 17 },
-  walletCard: { marginTop: 10, padding: 13, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  walletIcon: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bluePale },
+  walletCard: { minHeight: 64, padding: 13, flexDirection: 'row', alignItems: 'center', gap: 12, borderColor: colors.green, backgroundColor: colors.greenPale },
+  walletIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.white },
   walletCopy: { flex: 1 },
-  walletTitle: { color: colors.ink, fontSize: 12, fontWeight: '900' },
-  walletDescription: { marginTop: 3, color: colors.muted, fontSize: 10 },
-  walletAction: { color: colors.greenDark, fontSize: 10, fontWeight: '900' },
+  walletTitle: { color: colors.ink, fontSize: 20, fontWeight: '900' },
+  walletDescription: { marginTop: 3, color: colors.muted, fontSize: 14 },
   profileTop: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   avatar: { width: 66, height: 66, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 35, backgroundColor: colors.greenPale },
   avatarImage: { width: '100%', height: '100%' },
   avatarText: { color: colors.greenDark, fontSize: 26, fontWeight: '900' },
   nameBlock: { flex: 1 },
-  name: { color: colors.ink, fontSize: 17, fontWeight: '900' },
-  email: { marginTop: 3, color: colors.muted, fontSize: 11 },
+  name: { color: colors.ink, fontSize: 20, fontWeight: '900' },
+  email: { marginTop: 3, color: colors.muted, fontSize: 14 },
   inlineAction: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
-  inlineActionText: { color: colors.greenDark, fontSize: 11, fontWeight: '800' },
+  inlineActionText: { color: colors.greenDark, fontSize: 14, fontWeight: '800' },
   statGrid: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 18, paddingTop: 16, borderTopWidth: 1, borderTopColor: colors.line },
   statItem: { flex: 1, alignItems: 'center' },
-  statValue: { color: colors.ink, fontSize: 15, fontWeight: '900' },
+  statValue: { color: colors.ink, fontSize: 24, fontWeight: '900' },
   streakValue: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  statLabel: { marginTop: 4, color: colors.muted, fontSize: 9 },
+  statLabel: { marginTop: 4, color: colors.muted, fontSize: 14, textAlign: 'center' },
+  levelProgress: { marginTop: 15, gap: 7 },
+  levelProgressHeading: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  levelProgressLabel: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  levelProgressValue: { color: colors.muted, fontSize: 14 },
+  levelTrack: { height: 10, overflow: 'hidden', borderRadius: 8, backgroundColor: colors.soft },
+  levelFill: { height: '100%', borderRadius: 8, backgroundColor: colors.green },
   statDivider: { width: 1, height: 31, backgroundColor: colors.line },
   sectionTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 10 },
-  sectionTitle: { color: colors.ink, fontSize: 15, fontWeight: '900' },
-  sectionCount: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  sectionTitle: { color: colors.ink, fontSize: typography.cardTitle, fontWeight: '900' },
+  sectionCount: { color: colors.muted, fontSize: 14, fontWeight: '700' },
   calendarHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 24, marginBottom: 10 },
   calendarPanel: { padding: 14 },
   monthNavigation: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   monthButton: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.soft },
   disabledMonthButton: { opacity: 0.5 },
-  monthTitle: { color: colors.ink, fontSize: 14, fontWeight: '900', textTransform: 'capitalize' },
+  monthTitle: { color: colors.ink, fontSize: 16, fontWeight: '900', textTransform: 'capitalize' },
   streakSummary: { minHeight: 65, marginBottom: 10, flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: colors.soft },
   streakSummaryItem: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', columnGap: 5, rowGap: 0, paddingHorizontal: 5 },
   streakSummaryValue: { color: colors.ink, fontSize: 16, fontWeight: '900' },
-  streakSummaryLabel: { width: '100%', color: colors.muted, fontSize: 9, textAlign: 'center' },
+  streakSummaryLabel: { width: '100%', color: colors.muted, fontSize: 14, textAlign: 'center' },
   streakSummaryDivider: { width: 1, height: 36, backgroundColor: colors.line },
   freezeHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 8 },
-  freezeHintText: { color: colors.blue, fontSize: 10, fontWeight: '800' },
+  freezeHintText: { color: colors.blue, fontSize: 14, fontWeight: '800' },
   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  weekday: { width: '14.28%', paddingVertical: 7, color: colors.muted, fontSize: 9, fontWeight: '800', textAlign: 'center' },
-  calendarDay: { width: '14.28%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', borderRadius: 12 },
+  weekday: { width: '14.2857%', paddingVertical: 7, color: colors.muted, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  calendarDay: { width: '14.2857%', aspectRatio: 1, position: 'relative', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent', borderRadius: 10 },
   blankDay: { opacity: 0 },
-  learnedDay: { backgroundColor: colors.green },
-  todayDay: { borderWidth: 2, borderColor: colors.orange },
+  calendarFlame: { position: 'absolute', bottom: 1 },
+  todayDay: { borderWidth: 2, borderColor: colors.green },
   calendarSkeleton: { margin: 0, borderColor: colors.background, backgroundColor: colors.soft },
-  dayNumber: { color: colors.ink, fontSize: 11, fontWeight: '700' },
-  todayNumber: { color: colors.orange, fontWeight: '900' },
+  dayNumber: { color: colors.ink, fontSize: 14, fontWeight: '700' },
   calendarError: { minHeight: 75, alignItems: 'center', justifyContent: 'center', gap: 7 },
-  calendarErrorText: { color: colors.red, fontSize: 10, textAlign: 'center' },
-  noActivityText: { marginTop: 9, color: colors.muted, fontSize: 10, textAlign: 'center' },
+  calendarErrorText: { color: colors.red, fontSize: 14, textAlign: 'center' },
+  noActivityText: { marginTop: 9, color: colors.muted, fontSize: 14, textAlign: 'center' },
   emptyAchievements: { alignItems: 'center', paddingVertical: 21 },
-  emptyText: { marginTop: 8, color: colors.muted, fontSize: 11, textAlign: 'center', lineHeight: 17 },
+  emptyText: { marginTop: 8, color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 20 },
   achievement: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 9, padding: 13 },
   achievementIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.soft },
   achievementCopy: { flex: 1 },
-  achievementName: { color: colors.ink, fontSize: 12, fontWeight: '900' },
-  achievementDescription: { marginTop: 3, color: colors.muted, fontSize: 10 },
+  achievementName: { color: colors.ink, fontSize: 16, fontWeight: '900' },
+  achievementDescription: { marginTop: 3, color: colors.muted, fontSize: 14 },
   settingsTitle: { marginTop: 21, marginBottom: 10 },
   settings: { paddingHorizontal: 14, paddingVertical: 3 },
   themeOptions: { flexDirection: 'row', gap: 8, paddingVertical: 9 },
   themeOption: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.line, borderRadius: 14, backgroundColor: colors.soft },
   selectedThemeOption: { borderColor: colors.green, backgroundColor: colors.greenPale },
-  themeLabel: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  themeLabel: { color: colors.muted, fontSize: 14, fontWeight: '700' },
   selectedThemeLabel: { color: colors.greenDark },
   settingRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 11 },
   settingIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
-  settingText: { flex: 1, color: colors.ink, fontSize: 12, fontWeight: '800' },
+  settingText: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: '800' },
   divider: { height: 1, marginLeft: 45, backgroundColor: colors.line },
-  version: { marginTop: 19, color: colors.muted, fontSize: 10, textAlign: 'center' },
+  version: { marginTop: 19, color: colors.muted, fontSize: 14, textAlign: 'center' },
   modalBackdrop: { flex: 1, padding: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
   modalCard: { width: '100%', padding: 19, borderRadius: 22, backgroundColor: colors.panel },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 15 },
-  modalTitle: { color: colors.ink, fontSize: 16, fontWeight: '900' },
-  modalInput: { minHeight: 50, marginBottom: 11, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.input, color: colors.ink, fontSize: 13 },
+  modalTitle: { color: colors.ink, fontSize: 20, fontWeight: '900' },
+  modalInput: { minHeight: 52, marginBottom: 11, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.input, color: colors.ink, fontSize: 16, fontFamily: 'Nunito_400Regular' },
 }));

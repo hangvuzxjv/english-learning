@@ -1,6 +1,9 @@
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 CREATE DATABASE IF NOT EXISTS english_learning
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
+ALTER DATABASE english_learning CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 USE english_learning;
 

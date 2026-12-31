@@ -14,7 +14,7 @@ import { RewardChest } from '../components/RewardChest';
 import { Screen } from '../components/Screen';
 import { api, getErrorMessage } from '../services/api';
 import { AppTabParamList } from '../navigation/types';
-import { useTheme, useThemedStyles } from '../theme';
+import { typography, useTheme, useThemedStyles } from '../theme';
 import { Quest, QuestList, QuestPeriod, QuestReward } from '../types/api';
 
 type QuestsNavigation = BottomTabNavigationProp<AppTabParamList, 'Quests'>;
@@ -37,6 +37,7 @@ function formatTime(seconds: number): string {
 }
 
 function ProgressTrack({ progress, target }: { progress: number; target: number }) {
+  const styles = useStyles();
   const percent = useSharedValue(0);
   const animatedStyle = useAnimatedStyle(() => ({ width: `${percent.value}%` }));
   useEffect(() => {
@@ -66,13 +67,15 @@ function QuestCard({ quest, onClaim, busy }: { quest: Quest; onClaim: () => void
     }
   }, [busy, rotation]);
   const complete = quest.status !== 'in_progress';
+  const chestTint = quest.chest === 'bronze' ? '#9B5B2B' : quest.chest === 'silver' ? '#657681' : '#A87300';
+  const chestBackground = quest.chest === 'bronze' ? '#F5E7DA' : quest.chest === 'silver' ? '#E6ECEF' : '#FFF0BA';
   return (
     <Panel style={localStyles.questCard}>
       <View style={localStyles.questMain}>
         <View style={localStyles.questCopy}>
           <View style={localStyles.questTitleLine}>
             <Text style={localStyles.questTitle}>{quest.title}</Text>
-            <View style={localStyles.chestBadge}><Text style={localStyles.chestBadgeText}>{chestNames[quest.chest]}</Text></View>
+            <View style={[localStyles.chestBadge, { backgroundColor: chestBackground }]}><Text style={[localStyles.chestBadgeText, { color: chestTint }]}>{chestNames[quest.chest]}</Text></View>
           </View>
           <Text style={localStyles.questDescription}>{quest.description}</Text>
         </View>
@@ -88,9 +91,12 @@ function QuestCard({ quest, onClaim, busy }: { quest: Quest; onClaim: () => void
       </View>
       <ProgressTrack progress={quest.progress} target={quest.target} />
       {quest.status === 'completed' && (
-        <Pressable onPress={onClaim} disabled={busy} style={localStyles.claimButton}>
-          {busy ? <ActivityIndicator color="#FFFFFF" /> : <><Feather name="gift" size={16} color="#FFFFFF" /><Text style={localStyles.claimText}>Nhận rương</Text></>}
-        </Pressable>
+        <>
+          <Text style={localStyles.rewardHint}>Rương {chestNames[quest.chest]} · phần thưởng ngẫu nhiên</Text>
+          <Pressable accessibilityRole="button" onPress={onClaim} disabled={busy} style={localStyles.claimButton}>
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : <><Feather name="gift" size={19} color="#FFFFFF" /><Text style={localStyles.claimText}>Nhận thưởng</Text></>}
+          </Pressable>
+        </>
       )}
     </Panel>
   );
@@ -150,6 +156,7 @@ export default function QuestsScreen() {
   const hasUnclaimed = useMemo(() =>
     Boolean(data?.quests.some((quest) => quest.status === 'completed') || data?.bonus_chest.status === 'completed'),
   [data]);
+  const periodCompletedCount = data?.quests.filter((quest) => quest.status !== 'in_progress').length ?? 0;
 
   async function claimQuest(quest: Quest) {
     setOpeningId(String(quest.id));
@@ -207,6 +214,24 @@ export default function QuestsScreen() {
             </Pressable>
           ))}
         </View>
+        {data && (
+          <Panel style={styles.periodProgressCard}>
+            <View style={styles.periodProgressHeader}>
+              <RewardChest chest="gold" opened={data.bonus_chest.status === 'claimed'} size={52} />
+              <View style={styles.periodProgressCopy}>
+                <Text style={styles.periodProgressTitle}>Tiến độ rương cả kỳ</Text>
+                <Text style={styles.periodProgressSubtitle}>
+                  {periodCompletedCount}/{data.quests.length} nhiệm vụ hoàn thành
+                </Text>
+              </View>
+              <Text style={styles.periodProgressCount}>{periodCompletedCount}/{data.quests.length}</Text>
+            </View>
+            <ProgressTrack progress={periodCompletedCount} target={Math.max(1, data.quests.length)} />
+            <Text style={styles.periodProgressHint}>
+              {data.bonus_chest.eligible ? 'Rương vàng đã sẵn sàng!' : 'Hoàn thành mọi nhiệm vụ để mở rương vàng.'}
+            </Text>
+          </Panel>
+        )}
         {error && <View style={styles.errorBanner}><Feather name="alert-circle" size={17} color={colors.red} /><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => { void loadQuests(); }}><Text style={styles.retry}>Thử lại</Text></Pressable></View>}
         {loading && !data
           ? <View style={styles.skeletonList}>{[1, 2, 3].map((key) => <View key={key} style={styles.skeletonCard} />)}</View>
@@ -261,58 +286,63 @@ export default function QuestsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  track: { height: 8, overflow: 'hidden', borderRadius: 5, backgroundColor: '#E8EEF0' },
-  trackFill: { height: '100%', borderRadius: 5, backgroundColor: '#58CC02' },
-});
-
 const useStyles = useThemedStyles((colors) => StyleSheet.create({
-  content: { paddingHorizontal: 19, paddingTop: 22, paddingBottom: 30, gap: 11 },
-  eyebrow: { color: colors.purple, fontSize: 10, fontWeight: '900', letterSpacing: 1.1 },
+  content: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 30, gap: 16 },
+  eyebrow: { color: colors.purple, fontSize: 14, fontWeight: '900', letterSpacing: 1 },
   headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
-  title: { color: colors.ink, fontSize: 25, fontWeight: '900' },
-  timerPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 15, backgroundColor: colors.soft },
-  timerText: { color: colors.ink, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  periodSwitch: { flexDirection: 'row', gap: 8, marginBottom: 5, padding: 4, borderRadius: 15, backgroundColor: colors.soft },
-  periodButton: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 12 },
+  title: { color: colors.ink, fontSize: typography.pageTitle, fontWeight: '900' },
+  timerPill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, paddingVertical: 11, borderRadius: 16, backgroundColor: colors.soft },
+  timerText: { color: colors.ink, fontSize: 14, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  periodSwitch: { flexDirection: 'row', gap: 8, padding: 4, borderRadius: 16, backgroundColor: colors.soft },
+  periodButton: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderRadius: 14 },
   periodButtonSelected: { backgroundColor: colors.white, shadowColor: '#000000', shadowOpacity: 0.06, shadowRadius: 5, elevation: 1 },
-  periodButtonText: { color: colors.muted, fontSize: 12, fontWeight: '800' },
+  periodButtonText: { color: colors.muted, fontSize: 15, fontWeight: '800' },
   periodButtonTextSelected: { color: colors.greenDark },
-  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: 7, padding: 11, borderRadius: 13, backgroundColor: colors.redPale },
-  errorText: { flex: 1, color: colors.red, fontSize: 10 },
-  retry: { color: colors.greenDark, fontSize: 10, fontWeight: '900' },
-  skeletonList: { gap: 11 },
+  periodProgressCard: { padding: 14, gap: 10, borderColor: '#E5B842', backgroundColor: colors.yellow + '15' },
+  periodProgressHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  periodProgressCopy: { flex: 1, minWidth: 0 },
+  periodProgressTitle: { color: colors.ink, fontSize: 20, fontWeight: '900' },
+  periodProgressSubtitle: { marginTop: 3, color: colors.muted, fontSize: 14 },
+  periodProgressCount: { color: colors.ink, fontSize: 16, fontWeight: '900' },
+  periodProgressHint: { color: colors.muted, fontSize: 14 },
+  track: { height: 10, overflow: 'hidden', borderRadius: 8, backgroundColor: colors.soft },
+  trackFill: { height: '100%', borderRadius: 8, backgroundColor: colors.green },
+  errorBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 13, borderRadius: 16, backgroundColor: colors.redPale },
+  errorText: { flex: 1, color: colors.red, fontSize: 14 },
+  retry: { color: colors.greenDark, fontSize: 14, fontWeight: '900' },
+  skeletonList: { gap: 12 },
   skeletonCard: { height: 143, borderRadius: 20, backgroundColor: colors.soft },
-  questCard: { padding: 14, gap: 9 },
-  questMain: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  questCard: { padding: 15, gap: 10 },
+  questMain: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   questCopy: { flex: 1 },
-  questTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  questTitle: { flexShrink: 1, color: colors.ink, fontSize: 14, fontWeight: '900' },
-  chestBadge: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 9, backgroundColor: colors.soft },
-  chestBadgeText: { color: colors.muted, fontSize: 9, fontWeight: '800' },
-  questDescription: { marginTop: 5, color: colors.muted, fontSize: 11, lineHeight: 16 },
+  questTitleLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  questTitle: { flexShrink: 1, color: colors.ink, fontSize: 20, fontWeight: '900' },
+  chestBadge: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 10 },
+  chestBadgeText: { fontSize: 14, fontWeight: '900' },
+  questDescription: { marginTop: 5, color: colors.muted, fontSize: 14, lineHeight: 20 },
   progressTextRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  progressCount: { color: colors.ink, fontSize: 11, fontWeight: '900' },
-  progressState: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  progressCount: { color: colors.ink, fontSize: 15, fontWeight: '900' },
+  progressState: { color: colors.muted, fontSize: 14, fontWeight: '700' },
   completedState: { color: colors.greenDark },
-  claimButton: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 2, borderRadius: 14, borderBottomWidth: 3, borderBottomColor: '#C97A13', backgroundColor: '#F4A328' },
-  claimText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
-  bonusCard: { marginTop: 3, padding: 15, borderColor: '#E5B842', backgroundColor: colors.yellow + '15' },
+  rewardHint: { color: colors.muted, fontSize: 14, fontWeight: '700' },
+  claimButton: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, marginTop: 2, borderRadius: 16, borderBottomWidth: 4, borderBottomColor: '#46A302', backgroundColor: colors.green },
+  claimText: { color: '#FFFFFF', fontSize: 18, fontWeight: '900' },
+  bonusCard: { padding: 15, borderColor: '#E5B842', backgroundColor: colors.yellow + '15' },
   bonusTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bonusCopy: { flex: 1 },
-  bonusTitle: { color: colors.ink, fontSize: 14, fontWeight: '900' },
-  bonusDescription: { marginTop: 5, color: colors.muted, fontSize: 10, lineHeight: 15 },
+  bonusTitle: { color: colors.ink, fontSize: 20, fontWeight: '900' },
+  bonusDescription: { marginTop: 5, color: colors.muted, fontSize: 14, lineHeight: 20 },
   bonusBottom: { marginTop: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  bonusStatus: { flex: 1, color: colors.muted, fontSize: 10, fontWeight: '800' },
-  bonusButton: { minHeight: 39, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 13, borderBottomWidth: 3, borderBottomColor: '#B88400', backgroundColor: colors.yellow },
+  bonusStatus: { flex: 1, color: colors.muted, fontSize: 14, fontWeight: '800' },
+  bonusButton: { minHeight: 52, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13, borderRadius: 16, borderBottomWidth: 3, borderBottomColor: '#B88400', backgroundColor: colors.yellow },
   emptyState: { alignItems: 'center', padding: 22 },
-  emptyText: { marginTop: 8, color: colors.muted, fontSize: 12, fontWeight: '700' },
-  hint: { color: colors.muted, fontSize: 10, textAlign: 'center' },
+  emptyText: { marginTop: 8, color: colors.muted, fontSize: 16, fontWeight: '700' },
+  hint: { color: colors.muted, fontSize: 14, textAlign: 'center' },
   modalBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 22, backgroundColor: colors.overlay },
   rewardCard: { width: '100%', maxWidth: 360, alignItems: 'center', overflow: 'hidden', padding: 24 },
-  rewardEyebrow: { marginTop: 4, color: colors.greenDark, fontSize: 11, fontWeight: '900', letterSpacing: 1.4 },
+  rewardEyebrow: { marginTop: 4, color: colors.greenDark, fontSize: 14, fontWeight: '900', letterSpacing: 1.4 },
   rewardAmount: { marginTop: 4, color: colors.ink, fontSize: 38, fontWeight: '900' },
-  rewardName: { marginTop: 1, color: colors.muted, fontSize: 15, fontWeight: '800' },
-  rewardButton: { alignSelf: 'stretch', marginTop: 20, alignItems: 'center', paddingVertical: 14, borderRadius: 15, borderBottomWidth: 3, borderBottomColor: '#46A302', backgroundColor: colors.green },
-  rewardButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
+  rewardName: { marginTop: 1, color: colors.muted, fontSize: 16, fontWeight: '800' },
+  rewardButton: { alignSelf: 'stretch', minHeight: 52, marginTop: 20, alignItems: 'center', justifyContent: 'center', paddingVertical: 14, borderRadius: 16, borderBottomWidth: 3, borderBottomColor: '#46A302', backgroundColor: colors.green },
+  rewardButtonText: { color: '#FFFFFF', fontSize: 18, fontWeight: '900' },
 }));

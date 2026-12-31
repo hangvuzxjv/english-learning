@@ -6,6 +6,7 @@ ARG VITE_API_URL=http://localhost:8080
 ENV VITE_API_URL=$VITE_API_URL
 COPY vite.config.js ./
 COPY index.html ./
+COPY public ./public
 COPY src ./src
 RUN npm run build
 

@@ -86,14 +86,16 @@ paths:
                 data:
                   lesson_id: '4'
                   results:
-                    - id: 21
-                      correct: true
+                    - question_id: 21
+                      correct: false
+                      question_text: How do you greet someone in the morning?
+                      selected_answer: { id: 9, text: Good night }
                       correct_answer: { id: 8, text: Good morning }
                       explanation: Good morning dùng để chào vào buổi sáng.
                   score: 100
-                  correct_count: 1
+                  correct_count: 0
                   total_questions: 1
-                  wrong_count: 0
+                  wrong_count: 1
                 message: Lesson submitted
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -183,11 +185,16 @@ paths:
                 data:
                   lesson_id: review
                   results:
-                    - { question_id: 21, correct: true, correct_answer: { id: 8, text: Xin chào }, explanation: Hello nghĩa là xin chào. }
-                  score: 100
-                  correct_count: 1
+                    - question_id: 21
+                      correct: false
+                      question_text: What does hello mean?
+                      selected_answer: { id: 9, text: Tạm biệt }
+                      correct_answer: { id: 8, text: Xin chào }
+                      explanation: Hello nghĩa là xin chào.
+                  score: 0
+                  correct_count: 0
                   total_questions: 1
-                  wrong_count: 0
+                  wrong_count: 1
                 message: Review submitted
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -590,8 +597,21 @@ components:
       properties:
         question_id: { type: integer, format: int64 }
         correct: { type: boolean }
+        question_text:
+          description: Nội dung câu hỏi; chỉ có trong kết quả câu sai.
+          type: string
+        selected_answer:
+          description: Đáp án người học đã chọn; chỉ có trong kết quả câu sai.
+          oneOf:
+            - type: object
+              properties:
+                id: { type: integer }
+                text: { type: string }
+            - { type: string }
+            - type: array
+              items: { $ref: '#/components/schemas/MatchPair' }
         correct_answer:
-          description: Đáp án đúng phụ thuộc loại câu hỏi.
+          description: Đáp án đúng, chỉ có trong kết quả câu sai.
           oneOf:
             - type: object
               properties:

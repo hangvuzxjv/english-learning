@@ -14,7 +14,7 @@ export function StatPill({ icon, value, color, onPress }: Props) {
   const styles = useStyles();
   const content = (
     <>
-      <Feather name={icon} size={18} color={color} />
+      <Feather name={icon} size={16} color={color} />
       <AnimatedNumber value={Number(value)} style={{ ...styles.value, color }} />
     </>
   );
@@ -28,7 +28,7 @@ export function StatPill({ icon, value, color, onPress }: Props) {
 }
 
 const useStyles = useThemedStyles((colors) => StyleSheet.create({
-  pill: { paddingHorizontal: 12, height: 38, justifyContent: 'center', borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  value: { fontWeight: '900', fontSize: 13 },
+  pill: { flex: 1, minWidth: 0, height: 42, justifyContent: 'center', borderRadius: 20, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  value: { fontWeight: '900', fontSize: 14 },
 }));

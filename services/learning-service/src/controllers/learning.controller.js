@@ -270,6 +270,14 @@ function isCorrectAnswer(question, answer, correctAnswer) {
   );
 }
 
+function getSelectedAnswer(question, answer) {
+  if (question.type === 'multiple_choice') {
+    const option = question.options.find((item) => String(item.id) === String(answer));
+    return option ? { id: option.id, text: option.option_text } : String(answer);
+  }
+  return answer;
+}
+
 function gradeQuestions(questions, answers) {
   if (!Array.isArray(answers) || answers.length !== questions.length || answers.length === 0) {
     throw new AppError(400, 'answers must contain one answer for every question');
@@ -296,9 +304,13 @@ function gradeQuestions(questions, answers) {
     const answer = answersById.get(String(question.id));
     validateAnswerShape(question, answer);
     const correctAnswer = getCorrectAnswer(question);
+    const correct = isCorrectAnswer(question, answer, correctAnswer);
+    if (correct) return { question_id: question.id, correct };
     return {
       question_id: question.id,
-      correct: isCorrectAnswer(question, answer, correctAnswer),
+      correct,
+      question_text: question.question_text,
+      selected_answer: getSelectedAnswer(question, answer),
       correct_answer: correctAnswer,
       explanation: question.explanation,
     };

@@ -3,7 +3,7 @@ import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Image,
+  ActivityIndicator,
   Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { Feather } from '@expo/vector-icons';
@@ -15,7 +15,7 @@ import { Screen } from '../components/Screen';
 import { StatPill } from '../components/StatPill';
 import { api, getErrorMessage } from '../services/api';
 import { useAuth } from '../store/AuthContext';
-import { useTheme, useThemedStyles } from '../theme';
+import { typography, useTheme, useThemedStyles } from '../theme';
 import { Course, CourseProgress, DailyGoalProgress, ProgressStats } from '../types/api';
 import { AppTabParamList, RootStackParamList } from '../navigation/types';
 import { Mascot } from '../components/Mascot';
@@ -50,6 +50,9 @@ export default function LearnScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [courseError, setCourseError] = useState<string | null>(null);
+  const [questionCounts, setQuestionCounts] = useState<Record<string, number | null>>({});
+  const [questionCountError, setQuestionCountError] = useState<string | null>(null);
+  const questionCountsRef = useRef<Record<string, number | null>>({});
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Chào buổi sáng' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
   const celebrationCheckedDate = useRef<string | null>(null);
@@ -77,6 +80,34 @@ export default function LearnScreen() {
     setReviewLoading(false);
   }, []);
 
+  async function loadQuestionCounts(lessons: { id: string | number }[]) {
+    const pending = lessons.filter((lesson) =>
+      !Object.prototype.hasOwnProperty.call(questionCountsRef.current, String(lesson.id)) ||
+      questionCountsRef.current[String(lesson.id)] === null,
+    );
+    if (pending.length > 0) setQuestionCountError(null);
+    let firstError: string | null = null;
+    for (let index = 0; index < pending.length; index += 4) {
+      const batch = pending.slice(index, index + 4);
+      const results = await Promise.allSettled(batch.map(async (lesson) => {
+        const response = await api.get(`/api/learning/lessons/${lesson.id}/questions`);
+        return [String(lesson.id), (response.data.data.questions || []).length] as const;
+      }));
+      for (let resultIndex = 0; resultIndex < results.length; resultIndex += 1) {
+        const result = results[resultIndex];
+        const lessonId = String(batch[resultIndex].id);
+        if (result.status === 'fulfilled') {
+          questionCountsRef.current[lessonId] = result.value[1];
+        } else {
+          questionCountsRef.current[lessonId] = null;
+          firstError ||= getErrorMessage(result.reason);
+        }
+      }
+      setQuestionCounts({ ...questionCountsRef.current });
+    }
+    if (firstError) setQuestionCountError(firstError);
+  }
+
   const loadCourse = useCallback(async (courseId: string) => {
     setCourseError(null);
     try {
@@ -86,6 +117,8 @@ export default function LearnScreen() {
       ]);
       const courseDetail = courseResponse.data.data;
       const courseProgress = progressResponse.data.data as CourseProgress;
+      const courseLessons = (courseDetail.units || []).flatMap((unit: { lessons?: { id: string | number }[] }) => unit.lessons || []);
+      void loadQuestionCounts(courseLessons);
       const detailsByUnit = new Map<string, { title: string; lessons: Map<string, string> }>(
         (courseDetail.units || []).map((unit: { id: string | number; title: string; lessons?: { id: string | number; title: string }[] }) => [
           String(unit.id),
@@ -233,10 +266,6 @@ export default function LearnScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadHome(true)} tintColor={colors.green} />}
       >
         <View style={styles.topBar}>
-          <View style={styles.brandLine}>
-            <Image source={require('../../assets/icon.png')} style={styles.logo} />
-            <Text style={styles.brand}>English<Text style={styles.brandLight}> Learning</Text></Text>
-          </View>
           <View style={styles.stats}>
             <StatPill icon="zap" value={stats?.streak ?? 0} color={colors.orange} />
             <StatPill icon="star" value={stats?.xp ?? 0} color={colors.yellow} />
@@ -254,48 +283,51 @@ export default function LearnScreen() {
           <Mascot mood="default" size={76} />
         </View>
 
-        <DailyGoalCard
-          progress={dailyProgress}
-          loading={dailyLoading}
-          error={dailyError}
-          goalError={goalSaveError}
-          saving={savingGoal}
-          celebrating={celebrating}
-          onRetry={() => { void loadActivitySummary(); }}
-          onSelectGoal={(goal) => { void saveDailyGoal(goal); }}
-          onDismissCelebration={() => setCelebrating(false)}
-        />
-
-        <Pressable
-          disabled={reviewLoading || reviewCount === 0 || reviewCount === null}
-          onPress={() => { if (!reviewError) startReview(); }}
-        >
-          <Panel style={styles.reviewCard}>
-            <View style={styles.reviewHeader}>
-              <View style={styles.reviewTitleRow}>
-                <Feather name="rotate-ccw" size={18} color={colors.blue} />
-                <Text style={styles.reviewTitle}>Ôn tập</Text>
+        <View style={styles.quickCards}>
+          <DailyGoalCard
+            compact
+            progress={dailyProgress}
+            loading={dailyLoading}
+            error={dailyError}
+            goalError={goalSaveError}
+            saving={savingGoal}
+            celebrating={celebrating}
+            onRetry={() => { void loadActivitySummary(); }}
+            onSelectGoal={(goal) => { void saveDailyGoal(goal); }}
+            onDismissCelebration={() => setCelebrating(false)}
+          />
+          <Pressable
+            style={styles.quickCardPressable}
+            disabled={reviewLoading || reviewCount === 0 || reviewCount === null}
+            onPress={() => { if (!reviewError) startReview(); }}
+          >
+            <Panel style={styles.reviewCard}>
+              <View style={styles.reviewHeader}>
+                <View style={styles.reviewTitleRow}>
+                  <Feather name="rotate-ccw" size={18} color={colors.blue} />
+                  <Text style={styles.reviewTitle}>Ôn tập</Text>
+                </View>
+                {reviewCount !== null && <View style={styles.reviewBadge}><Text style={styles.reviewBadgeText}>{reviewCount}</Text></View>}
               </View>
-              {reviewCount !== null && <View style={styles.reviewBadge}><Text style={styles.reviewBadgeText}>{reviewCount}</Text></View>}
-            </View>
-            {reviewLoading
-              ? <ActivityIndicator color={colors.green} style={styles.reviewLoading} />
-              : reviewError
-                ? <View style={styles.reviewMessageRow}>
-                    <Text style={styles.reviewError}>{reviewError}</Text>
-                    <Pressable onPress={() => { void loadActivitySummary(); }}><Text style={styles.retry}>Thử lại</Text></Pressable>
-                  </View>
-                : reviewCount === 0
-                  ? <View style={styles.reviewEmpty}>
-                      <Mascot mood="happy" size={54} />
-                      <Text style={styles.reviewEmptyText}>Bạn không còn câu sai nào</Text>
+              {reviewLoading
+                ? <ActivityIndicator color={colors.green} style={styles.reviewLoading} />
+                : reviewError
+                  ? <View style={styles.reviewMessageRow}>
+                      <Text style={styles.reviewError}>{reviewError}</Text>
+                      <Pressable onPress={() => { void loadActivitySummary(); }}><Text style={styles.retry}>Thử lại</Text></Pressable>
                     </View>
-                  : <View style={styles.reviewMessageRow}>
-                      <Text style={styles.reviewDescription}>Luyện lại {reviewCount} câu để ghi nhớ lâu hơn.</Text>
-                      <Feather name="arrow-right-circle" size={23} color={colors.greenDark} />
-                    </View>}
-          </Panel>
-        </Pressable>
+                  : reviewCount === 0
+                    ? <View style={styles.reviewEmpty}>
+                        <Mascot mood="happy" size={34} />
+                        <Text style={styles.reviewEmptyText}>Không còn câu sai</Text>
+                      </View>
+                    : <View style={styles.reviewMessageRow}>
+                        <Text style={styles.reviewDescription}>{reviewCount} câu cần ôn</Text>
+                        <Feather name="arrow-right-circle" size={21} color={colors.greenDark} />
+                      </View>}
+            </Panel>
+          </Pressable>
+        </View>
 
         {courses.length > 1 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.coursePicker}>
@@ -322,12 +354,13 @@ export default function LearnScreen() {
             <Animated.View layout={LinearTransition.duration(360)} style={[styles.courseProgressFill, { width: `${progress.progress.progress_percent}%` }]} />
           </View>
         )}
+        {!!questionCountError && <Text style={styles.questionCountError}>Không tải được một số thông tin bài học: {questionCountError}</Text>}
         {courseError
           ? <View style={styles.errorCard}><Feather name="cloud-off" size={18} color={colors.red} /><Text style={styles.errorText}>{courseError}</Text><Pressable onPress={() => selectedCourseId && loadCourse(selectedCourseId)}><Text style={styles.retry}>Thử lại</Text></Pressable></View>
           : courses.length === 0
             ? <View style={styles.emptyCard}><Mascot mood="default" size={92} /><Text style={styles.emptyTitle}>Chưa có khóa học</Text><Text style={styles.emptyText}>Các khóa học mới sẽ xuất hiện tại đây.</Text></View>
             : progress
-              ? <LessonPath units={progress.units} onPressLesson={(lesson) => startLesson(lesson.id, lesson.title)} />
+              ? <LessonPath units={progress.units} questionCounts={questionCounts} onPressLesson={(lesson) => startLesson(lesson.id, lesson.title)} />
               : <LoadingView message="Đang tải bài học…" />}
       </ScrollView>
     </Screen>
@@ -335,45 +368,44 @@ export default function LearnScreen() {
 }
 
 const useStyles = useThemedStyles((colors) => StyleSheet.create({
-  content: { paddingHorizontal: 19, paddingTop: 12, paddingBottom: 25 },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 19 },
-  brandLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  logo: { width: 36, height: 36, borderRadius: 12 },
-  brand: { color: colors.ink, fontWeight: '900', fontSize: 14 },
-  brandLight: { color: colors.greenDark, fontWeight: '700' },
-  stats: { flexDirection: 'row', gap: 6 },
-  welcome: { minHeight: 118, marginBottom: 19, padding: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 22, backgroundColor: colors.greenPale },
-  welcomeText: { flex: 1 },
-  eyebrow: { color: colors.greenDark, fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
-  heading: { marginTop: 7, color: colors.ink, fontSize: 20, fontWeight: '900' },
-  subheading: { marginTop: 6, color: colors.muted, fontSize: 12 },
-  coursePicker: { gap: 8, paddingBottom: 19 },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 25 },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginBottom: 16 },
+  stats: { width: '100%', flexDirection: 'row', gap: 6 },
+  welcome: { minHeight: 128, marginBottom: 16, padding: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, overflow: 'hidden', borderRadius: 20, backgroundColor: colors.greenPale },
+  welcomeText: { flex: 1, maxWidth: '68%' },
+  eyebrow: { color: colors.greenDark, fontSize: 14, fontWeight: '900', letterSpacing: 1 },
+  heading: { marginTop: 7, color: colors.ink, fontSize: typography.cardTitle, fontWeight: '900', lineHeight: 27 },
+  subheading: { marginTop: 6, color: colors.muted, fontSize: typography.secondary },
+  quickCards: { flexDirection: 'row', alignItems: 'stretch', gap: 12, marginBottom: 18 },
+  quickCardPressable: { flex: 1, minWidth: 0 },
+  coursePicker: { gap: 8, paddingBottom: 16 },
   courseChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 17, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
   selectedCourseChip: { backgroundColor: colors.ink, borderColor: colors.ink },
-  courseChipText: { color: colors.muted, fontSize: 12, fontWeight: '800' },
+  courseChipText: { color: colors.muted, fontSize: 14, fontWeight: '800' },
   selectedCourseText: { color: colors.white },
   courseHeading: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 9 },
   courseHeadingText: { flex: 1 },
-  courseTitle: { marginTop: 6, color: colors.ink, fontSize: 18, fontWeight: '900' },
-  progressLabel: { color: colors.greenDark, fontWeight: '900', fontSize: 14 },
-  courseProgressTrack: { height: 8, marginBottom: 15, borderRadius: 5, overflow: 'hidden', backgroundColor: '#E6ECEE' },
+  courseTitle: { marginTop: 6, color: colors.ink, fontSize: typography.cardTitle, fontWeight: '900' },
+  progressLabel: { color: colors.greenDark, fontWeight: '900', fontSize: 16 },
+  courseProgressTrack: { height: 8, marginBottom: 15, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.line },
   courseProgressFill: { height: '100%', borderRadius: 5, backgroundColor: colors.green },
-  reviewCard: { marginBottom: 15, padding: 15 },
+  reviewCard: { flex: 1, minHeight: 155, padding: 12, justifyContent: 'space-between' },
   reviewHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   reviewTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reviewTitle: { color: colors.ink, fontSize: 14, fontWeight: '900' },
-  reviewBadge: { minWidth: 26, height: 26, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: colors.bluePale },
-  reviewBadgeText: { color: colors.blue, fontSize: 11, fontWeight: '900' },
+  reviewTitle: { color: colors.ink, fontSize: typography.cardTitle, fontWeight: '900' },
+  reviewBadge: { minWidth: 28, height: 28, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.bluePale },
+  reviewBadgeText: { color: colors.blue, fontSize: 15, fontWeight: '900' },
   reviewLoading: { marginVertical: 12 },
-  reviewMessageRow: { minHeight: 47, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 7 },
-  reviewDescription: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 16 },
-  reviewError: { flex: 1, color: colors.red, fontSize: 10 },
-  reviewEmpty: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
-  reviewEmptyText: { flex: 1, color: colors.greenDark, fontSize: 12, fontWeight: '800' },
-  errorCard: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 13, borderRadius: 14, backgroundColor: colors.redPale },
-  errorText: { flex: 1, color: colors.red, fontSize: 11 },
-  retry: { color: colors.greenDark, fontWeight: '900', fontSize: 12 },
+  reviewMessageRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 7 },
+  reviewDescription: { flex: 1, color: colors.muted, fontSize: 16, fontWeight: '700' },
+  reviewError: { flex: 1, color: colors.red, fontSize: 14 },
+  reviewEmpty: { flex: 1, flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-end', gap: 5 },
+  reviewEmptyText: { flex: 1, color: colors.greenDark, fontSize: 14, fontWeight: '800' },
+  errorCard: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 13, borderRadius: 20, backgroundColor: colors.redPale },
+  errorText: { flex: 1, color: colors.red, fontSize: 14 },
+  retry: { color: colors.greenDark, fontWeight: '900', fontSize: 14 },
   emptyCard: { alignItems: 'center', padding: 28, borderRadius: 20, backgroundColor: colors.white },
-  emptyTitle: { marginTop: 9, color: colors.ink, fontSize: 15, fontWeight: '900' },
-  emptyText: { marginTop: 5, color: colors.muted, fontSize: 12, textAlign: 'center' },
+  emptyTitle: { marginTop: 9, color: colors.ink, fontSize: 20, fontWeight: '900' },
+  emptyText: { marginTop: 5, color: colors.muted, fontSize: 14, textAlign: 'center' },
+  questionCountError: { marginBottom: 10, color: colors.red, fontSize: 14 },
 }));

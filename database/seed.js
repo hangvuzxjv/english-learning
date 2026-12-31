@@ -696,6 +696,7 @@ async function seed() {
     database: requiredEnv('DB_NAME'),
     user: requiredEnv('DB_USER'),
     password: requiredEnv('DB_PASSWORD'),
+    charset: 'utf8mb4',
     allowPublicKeyRetrieval: true,
     waitForConnections: true,
     connectionLimit: 2,
@@ -703,6 +704,7 @@ async function seed() {
   });
   const connection = await pool.getConnection();
   try {
+    await connection.query('SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci');
     const [achievementColumns] = await connection.execute(
       `SELECT COLUMN_NAME FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'achievements'`,

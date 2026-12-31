@@ -742,7 +742,7 @@ function rescaleXp(rows) {
 }
 
 async function getAdminStats() {
-  const [[users], [xp], [gems], [progress], [active], [questChests], [bonusChests]] = await Promise.all([
+  const [[userRows], [xpRows], [gemRows], [progressRows], [activeRows], [questChestRows], [bonusChestRows]] = await Promise.all([
     pool.query('SELECT COUNT(*) AS total_users FROM users'),
     pool.query('SELECT COALESCE(SUM(xp), 0) AS total_xp FROM user_stats'),
     pool.query('SELECT COALESCE(SUM(gems_earned), 0) AS gems_distributed FROM user_stats'),
@@ -763,6 +763,13 @@ async function getAdminStats() {
       'SELECT COUNT(*) AS total FROM user_period_bonus WHERE claimed_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)',
     ),
   ]);
+  const users = userRows[0];
+  const xp = xpRows[0];
+  const gems = gemRows[0];
+  const progress = progressRows[0];
+  const active = activeRows[0];
+  const questChests = questChestRows[0];
+  const bonusChests = bonusChestRows[0];
   const [recentLessons] = await pool.query(
     `SELECT 'lesson_completed' AS type, users.id AS user_id, users.display_name AS user_name,
             lessons.title AS subject, user_progress.completed_at AS occurred_at

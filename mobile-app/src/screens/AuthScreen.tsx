@@ -8,7 +8,7 @@ import { Text } from '../components/AppText';
 import { AppButton } from '../components/AppButton';
 import { Screen } from '../components/Screen';
 import { useAuth } from '../store/AuthContext';
-import { useTheme, useThemedStyles } from '../theme';
+import { typography, useTheme, useThemedStyles } from '../theme';
 import { RootStackParamList } from '../navigation/types';
 import { getErrorMessage } from '../services/api';
 import { Mascot } from '../components/Mascot';
@@ -117,20 +117,20 @@ const useStyles = useThemedStyles((colors) => StyleSheet.create({
   content: { width: '100%', maxWidth: 420, flexGrow: 1 },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandIcon: { width: 40, height: 40, borderRadius: 14 },
-  brandName: { color: colors.ink, fontSize: 16, lineHeight: 20, fontWeight: '900' },
+  brandName: { color: colors.ink, fontSize: 20, lineHeight: 24, fontWeight: '900' },
   hero: { alignItems: 'center', marginTop: 34, marginBottom: 25 },
   heroIllustration: { position: 'relative', width: 140, height: 130, borderRadius: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.greenPale },
   sparkleOne: { position: 'absolute', top: 15, right: 12 },
   sparkleTwo: { position: 'absolute', bottom: 17, left: 10 },
-  title: { marginTop: 21, color: colors.ink, fontSize: 25, fontWeight: '900', textAlign: 'center' },
-  subtitle: { marginTop: 8, maxWidth: 280, color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center' },
+  title: { marginTop: 21, color: colors.ink, fontSize: typography.pageTitle, fontWeight: '900', textAlign: 'center' },
+  subtitle: { marginTop: 8, maxWidth: 300, color: colors.muted, fontSize: 16, lineHeight: 23, textAlign: 'center' },
   inputWrap: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 12, paddingHorizontal: 15, borderRadius: 16, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.white },
-  input: { flex: 1, color: colors.ink, paddingVertical: 13, fontSize: 14 },
+  input: { flex: 1, color: colors.ink, paddingVertical: 13, fontSize: 16, fontFamily: 'Nunito_400Regular' },
   errorBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 12, padding: 12, borderRadius: 12, backgroundColor: colors.redPale },
-  errorText: { flex: 1, color: colors.red, fontSize: 12, lineHeight: 18 },
+  errorText: { flex: 1, color: colors.red, fontSize: 14, lineHeight: 20 },
   submitButton: { width: '100%', marginTop: 5 },
   switchMode: { flexDirection: 'row', justifyContent: 'center', marginTop: 20, padding: 8 },
-  switchText: { color: colors.muted, fontSize: 13 },
-  switchLink: { color: colors.greenDark, fontSize: 13, fontWeight: '900' },
-  terms: { marginTop: 'auto', paddingTop: 22, color: colors.muted, textAlign: 'center', fontSize: 11 },
+  switchText: { color: colors.muted, fontSize: 14 },
+  switchLink: { color: colors.greenDark, fontSize: 14, fontWeight: '900' },
+  terms: { marginTop: 'auto', paddingTop: 22, color: colors.muted, textAlign: 'center', fontSize: 14 },
 }));

@@ -10,7 +10,7 @@ import { LoadingView } from '../components/LoadingView';
 import { Panel } from '../components/Panel';
 import { Screen } from '../components/Screen';
 import { api, getErrorMessage } from '../services/api';
-import { useTheme, useThemedStyles } from '../theme';
+import { typography, useTheme, useThemedStyles } from '../theme';
 import { ProgressStats } from '../types/api';
 import { RootStackParamList } from '../navigation/types';
 import { Mascot } from '../components/Mascot';
@@ -147,24 +147,24 @@ export default function HeartsScreen({ navigation }: Props) {
 }
 
 const useStyles = useThemedStyles((colors) => StyleSheet.create({
-  content: { paddingHorizontal: 19, paddingTop: 12, paddingBottom: 25 },
-  backRow: { height: 31, justifyContent: 'center' },
-  backText: { color: colors.muted, fontSize: 13, fontWeight: '800' },
+  content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 25, gap: 16 },
+  backRow: { minHeight: 52, justifyContent: 'center' },
+  backText: { color: colors.muted, fontSize: 14, fontWeight: '800' },
   hero: { alignItems: 'center', paddingTop: 13, paddingBottom: 20 },
-  title: { marginTop: 8, color: colors.ink, fontSize: 22, fontWeight: '900' },
-  subtitle: { maxWidth: 290, marginTop: 7, color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  title: { marginTop: 8, color: colors.ink, fontSize: typography.pageTitle, fontWeight: '900', textAlign: 'center' },
+  subtitle: { maxWidth: 310, marginTop: 7, color: colors.muted, fontSize: 16, lineHeight: 23, textAlign: 'center' },
   heartPanel: { alignItems: 'center', paddingVertical: 22 },
   heartsRow: { flexDirection: 'row', gap: 8 },
   heartCountRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 12 },
   heartCount: { color: colors.ink, fontSize: 24, fontWeight: '900' },
-  heartMax: { color: colors.muted, fontSize: 13, fontWeight: '700' },
-  timerLabel: { marginTop: 9, color: colors.muted, fontSize: 11, fontWeight: '700' },
+  heartMax: { color: colors.muted, fontSize: 14, fontWeight: '700' },
+  timerLabel: { marginTop: 9, color: colors.muted, fontSize: 14, fontWeight: '700' },
   timer: { minHeight: 39, marginTop: 4, color: colors.red, fontSize: 27, fontWeight: '900', fontVariant: ['tabular-nums'] },
   timerLoader: { height: 39, marginTop: 4 },
-  regenText: { color: colors.muted, fontSize: 10 },
-  options: { gap: 11, marginTop: 15 },
+  regenText: { color: colors.muted, fontSize: 14 },
+  options: { gap: 16 },
   optionCard: { alignItems: 'flex-start', padding: 16 },
   optionIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
-  optionTitle: { marginTop: 11, color: colors.ink, fontSize: 14, fontWeight: '900' },
-  optionText: { minHeight: 35, marginTop: 5, marginBottom: 13, color: colors.muted, fontSize: 11, lineHeight: 16 },
+  optionTitle: { marginTop: 11, color: colors.ink, fontSize: typography.cardTitle, fontWeight: '900' },
+  optionText: { minHeight: 35, marginTop: 5, marginBottom: 13, color: colors.muted, fontSize: 16, lineHeight: 23 },
 }));

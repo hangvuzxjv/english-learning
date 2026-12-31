@@ -1,6 +1,6 @@
 import { PropsWithChildren } from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import { useThemedStyles } from '../theme';
+import { radii, useThemedStyles } from '../theme';
 
 export function Panel({ children, style }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
   const styles = useStyles();
@@ -10,7 +10,7 @@ export function Panel({ children, style }: PropsWithChildren<{ style?: StyleProp
 const useStyles = useThemedStyles((colors) => StyleSheet.create({
   panel: {
     padding: 18,
-    borderRadius: 20,
+    borderRadius: radii.card,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.panel,

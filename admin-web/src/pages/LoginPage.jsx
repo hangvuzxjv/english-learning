@@ -5,6 +5,7 @@ import { api, getErrorMessage } from '../services/api';
 import { useAuth } from '../hooks/AuthContext';
 import { useToast } from '../hooks/ToastContext';
 import Mascot from '../components/Mascot';
+import BrandLogo from '../components/BrandLogo';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -39,7 +40,7 @@ export default function LoginPage() {
   return (
     <main className="login-page">
       <section className="login-card">
-        <div className="login-brand"><span className="brand-mark"><img src="/icon.png" alt="" /></span><span><b>English Learning</b><small>ADMIN</small></span></div>
+        <div className="login-brand"><span className="brand-mark"><BrandLogo /></span><span><b>English Learning</b><small>ADMIN</small></span></div>
         <div className="login-intro">
           <div className="eyebrow">KHU VỰC QUẢN TRỊ</div>
           <h1>Chào mừng trở lại</h1>

@@ -1699,7 +1699,9 @@
                   "type": "text/javascript",
                   "exec": [
                     "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
-                    "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });"
+                    "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
+                    "const results = pm.response.json().data.results;",
+                    "pm.test(\"câu đúng không trả đáp án đúng\", function () { pm.expect(results.length).to.be.greaterThan(0); pm.expect(results.filter(function (item) { return item.correct; }).every(function (item) { return !Object.prototype.hasOwnProperty.call(item, \"correct_answer\"); })).to.eql(true); });"
                   ]
                 }
               }
@@ -1744,7 +1746,9 @@
                     "exec": [
                       "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
                       "pm.test(\"success envelope\", function () { pm.expect(pm.response.json().success).to.eql(true); });",
-                      "pm.test(\"đã ghi nhận câu sai do collection tạo\", function () { pm.expect(pm.response.json().data.wrong_count).to.eql(1); });"
+                      "pm.test(\"đã ghi nhận câu sai do collection tạo\", function () { pm.expect(pm.response.json().data.wrong_count).to.eql(1); });",
+                      "const wrongResult = pm.response.json().data.results.find(function (item) { return !item.correct; });",
+                      "pm.test(\"câu sai có nội dung và cả hai đáp án\", function () { pm.expect(wrongResult).to.exist; pm.expect(wrongResult.question_text).to.be.a(\"string\").and.not.empty; pm.expect(wrongResult.selected_answer).to.exist; pm.expect(wrongResult.correct_answer).to.exist; });"
                     ]
                   }
                 }

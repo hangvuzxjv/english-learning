@@ -42,6 +42,6 @@ const useStyles = useThemedStyles((colors) => StyleSheet.create({
   skeletonMedium: { width: '78%' },
   skeletonShort: { width: '54%' },
   errorTitle: { color: colors.ink, fontSize: 18, fontWeight: '800', marginBottom: 7 },
-  errorText: { color: colors.muted, fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 18 },
+  errorText: { color: colors.muted, fontSize: 16, textAlign: 'center', lineHeight: 23, marginBottom: 18 },
   loadingText: { color: colors.muted, marginTop: 12, fontWeight: '600' },
 }));

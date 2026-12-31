@@ -52,8 +52,24 @@ export const spacing = {
   xs: 6,
   sm: 10,
   md: 16,
-  lg: 22,
-  xl: 30,
+  lg: 20,
+  xl: 28,
+} as const;
+
+export const typography = {
+  content: 16,
+  secondary: 14,
+  cardTitle: 20,
+  pageTitle: 32,
+  tabLabel: 13,
+  button: 18,
+  tabIcon: 28,
+} as const;
+
+export const radii = {
+  card: 20,
+  control: 16,
+  pill: 999,
 } as const;
 
 type ThemeContextValue = {

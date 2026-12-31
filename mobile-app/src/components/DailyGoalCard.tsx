@@ -21,20 +21,20 @@ type Props = {
   onRetry: () => void;
   onSelectGoal: (goal: number) => void;
   onDismissCelebration: () => void;
+  compact?: boolean;
 };
 
-const ringSize = 84;
-const ringRadius = 34;
-const ringCircumference = 2 * Math.PI * ringRadius;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const goals = [10, 20, 30, 50];
 
-function GoalRing({ percent }: { percent: number }) {
+function GoalRing({ percent, size = 84 }: { percent: number; size?: number }) {
   const { colors } = useTheme();
   const themedStyles = useStyles();
   const progress = useSharedValue(0);
+  const radius = size * 0.405;
+  const circumference = 2 * Math.PI * radius;
   const animatedProps = useAnimatedProps(() => ({
-    strokeDashoffset: ringCircumference * (1 - progress.value),
+    strokeDashoffset: circumference * (1 - progress.value),
   }));
 
   useEffect(() => {
@@ -42,26 +42,26 @@ function GoalRing({ percent }: { percent: number }) {
   }, [percent, progress]);
 
   return (
-    <View style={themedStyles.ringWrap}>
-      <Svg width={ringSize} height={ringSize}>
-        <G rotation="-90" origin={`${ringSize / 2}, ${ringSize / 2}`}>
+    <View style={[themedStyles.ringWrap, { width: size, height: size }]}>
+      <Svg width={size} height={size}>
+        <G rotation="-90" origin={`${size / 2}, ${size / 2}`}>
           <Circle
-            cx={ringSize / 2}
-            cy={ringSize / 2}
-            r={ringRadius}
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
             fill="none"
             stroke={colors.line}
             strokeWidth={8}
           />
           <AnimatedCircle
-            cx={ringSize / 2}
-            cy={ringSize / 2}
-            r={ringRadius}
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
             fill="none"
             stroke={colors.green}
             strokeWidth={8}
             strokeLinecap="round"
-            strokeDasharray={`${ringCircumference} ${ringCircumference}`}
+            strokeDasharray={`${circumference} ${circumference}`}
             animatedProps={animatedProps}
           />
         </G>
@@ -83,6 +83,7 @@ export function DailyGoalCard({
   onRetry,
   onSelectGoal,
   onDismissCelebration,
+  compact = false,
 }: Props) {
   const { colors } = useTheme();
   const themedStyles = useStyles();
@@ -90,7 +91,7 @@ export function DailyGoalCard({
 
   if (loading && !progress) {
     return (
-      <Panel style={themedStyles.loadingCard}>
+      <Panel style={[themedStyles.loadingCard, compact && themedStyles.compactLoadingCard]}>
         <ActivityIndicator color={colors.green} />
         <Text style={themedStyles.loadingText}>Đang tải mục tiêu hôm nay…</Text>
       </Panel>
@@ -99,7 +100,7 @@ export function DailyGoalCard({
 
   if (!progress) {
     return (
-      <Panel style={themedStyles.loadingCard}>
+      <Panel style={[themedStyles.loadingCard, compact && themedStyles.compactLoadingCard]}>
         <Text style={themedStyles.errorText}>{error || 'Chưa tải được mục tiêu hôm nay.'}</Text>
         <Pressable onPress={onRetry} style={themedStyles.retryButton}>
           <Text style={themedStyles.retryText}>Thử lại</Text>
@@ -114,22 +115,44 @@ export function DailyGoalCard({
         accessibilityRole="button"
         accessibilityLabel={`Mục tiêu hôm nay: ${progress.xp_today} trên ${progress.goal} XP`}
         onPress={() => setModalVisible(true)}
+        style={compact && themedStyles.compactPressable}
       >
-        <Panel style={themedStyles.card}>
-          <View style={themedStyles.copy}>
-            <View style={themedStyles.titleRow}>
-              <Feather name="target" size={18} color={colors.greenDark} />
-              <Text style={themedStyles.title}>Mục tiêu hôm nay</Text>
-            </View>
-            <Text style={themedStyles.xpText}>
-              {progress.xp_today} <Text style={themedStyles.xpMuted}>/ {progress.goal} XP</Text>
-            </Text>
-            <Text style={themedStyles.hint}>
-              {progress.completed ? 'Hoàn thành mục tiêu! Chạm để đổi.' : 'Chạm để đổi mục tiêu XP.'}
-            </Text>
-            {!!error && <Text style={themedStyles.errorText}>{error}</Text>}
-          </View>
-          <GoalRing percent={progress.percent} />
+        <Panel style={[themedStyles.card, compact && themedStyles.compactCard]}>
+          {compact ? (
+            <>
+              <View style={themedStyles.titleRow}>
+                <Feather name="target" size={18} color={colors.greenDark} />
+                <Text style={themedStyles.title}>Mục tiêu hôm nay</Text>
+              </View>
+              <View style={themedStyles.compactDetails}>
+                <View style={themedStyles.copy}>
+                  <Text style={themedStyles.compactXpText}>{progress.xp_today} / {progress.goal} XP</Text>
+                  <Text style={themedStyles.compactHint}>
+                    {progress.completed ? 'Đã đạt! Chạm để đổi.' : 'Chạm để đổi mục tiêu.'}
+                  </Text>
+                </View>
+                <GoalRing percent={progress.percent} size={56} />
+              </View>
+              {!!error && <Text style={themedStyles.errorText}>{error}</Text>}
+            </>
+          ) : (
+            <>
+              <View style={themedStyles.copy}>
+                <View style={themedStyles.titleRow}>
+                  <Feather name="target" size={18} color={colors.greenDark} />
+                  <Text style={themedStyles.title}>Mục tiêu hôm nay</Text>
+                </View>
+                <Text style={themedStyles.xpText}>
+                  {progress.xp_today} <Text style={themedStyles.xpMuted}>/ {progress.goal} XP</Text>
+                </Text>
+                <Text style={themedStyles.hint}>
+                  {progress.completed ? 'Hoàn thành mục tiêu! Chạm để đổi.' : 'Chạm để đổi mục tiêu XP.'}
+                </Text>
+                {!!error && <Text style={themedStyles.errorText}>{error}</Text>}
+              </View>
+              <GoalRing percent={progress.percent} />
+            </>
+          )}
         </Panel>
       </Pressable>
 
@@ -189,23 +212,29 @@ export function DailyGoalCard({
 
 const useStyles = useThemedStyles((colors) => StyleSheet.create({
   loadingCard: { minHeight: 105, marginBottom: 13, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  loadingText: { color: colors.muted, fontSize: 11 },
-  errorText: { color: colors.red, fontSize: 11, lineHeight: 16 },
+  compactLoadingCard: { flex: 1, minHeight: 155, marginBottom: 0, padding: 12 },
+  loadingText: { color: colors.muted, fontSize: 14 },
+  errorText: { color: colors.red, fontSize: 14, lineHeight: 20 },
   retryButton: { padding: 6 },
-  retryText: { color: colors.greenDark, fontSize: 12, fontWeight: '900' },
-  card: { minHeight: 112, marginBottom: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  retryText: { color: colors.greenDark, fontSize: 14, fontWeight: '900' },
+  card: { minHeight: 112, marginBottom: 13, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  compactPressable: { flex: 1, minWidth: 0 },
+  compactCard: { flex: 1, minWidth: 0, minHeight: 160, marginBottom: 0, padding: 12, flexDirection: 'column', alignItems: 'stretch' },
   copy: { flex: 1 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  title: { color: colors.ink, fontSize: 14, fontWeight: '900' },
+  title: { flex: 1, color: colors.ink, fontSize: 20, fontWeight: '900' },
   xpText: { marginTop: 9, color: colors.ink, fontSize: 19, fontWeight: '900' },
-  xpMuted: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  hint: { marginTop: 4, color: colors.muted, fontSize: 10, lineHeight: 15 },
-  ringWrap: { width: ringSize, height: ringSize, alignItems: 'center', justifyContent: 'center' },
+  xpMuted: { color: colors.muted, fontSize: 14, fontWeight: '700' },
+  hint: { marginTop: 4, color: colors.muted, fontSize: 14, lineHeight: 19 },
+  compactHint: { marginTop: 4, color: colors.muted, fontSize: 14, lineHeight: 18 },
+  compactDetails: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
+  compactXpText: { color: colors.ink, fontSize: 16, fontWeight: '900' },
+  ringWrap: { alignItems: 'center', justifyContent: 'center' },
   ringLabel: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   ringPercent: { color: colors.ink, fontSize: 14, fontWeight: '900' },
   celebration: { marginBottom: 13, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.greenPale },
   celebrationCopy: { flex: 1 },
-  celebrationTitle: { color: colors.greenDark, fontSize: 12, fontWeight: '900' },
+  celebrationTitle: { color: colors.greenDark, fontSize: 20, fontWeight: '900' },
   backdrop: { flex: 1, padding: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
   goalModal: { width: '100%', maxWidth: 380, gap: 14 },
   modalHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
@@ -213,6 +242,6 @@ const useStyles = useThemedStyles((colors) => StyleSheet.create({
   goalOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   goalOption: { width: '48%', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: 14, backgroundColor: colors.soft },
   selectedGoal: { borderColor: colors.green, backgroundColor: colors.greenPale },
-  goalLabel: { color: colors.ink, fontSize: 13, fontWeight: '800' },
+  goalLabel: { color: colors.ink, fontSize: 14, fontWeight: '800' },
   selectedGoalLabel: { color: colors.greenDark },
 }));

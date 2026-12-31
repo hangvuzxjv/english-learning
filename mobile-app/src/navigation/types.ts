@@ -38,9 +38,14 @@ export type LessonResult = {
 export type QuestionResult = {
   question_id: string | number;
   correct: boolean;
-  correct_answer:
+  question_text?: string;
+  selected_answer?:
+    | { id: string | number; text: string }
+    | string
+    | { left: string; right: string }[];
+  correct_answer?:
     | { id: string | number; text: string }
     | string[]
     | { left: string; right: string }[];
-  explanation: string | null;
+  explanation?: string | null;
 };

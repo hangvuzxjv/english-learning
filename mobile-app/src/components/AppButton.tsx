@@ -1,6 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, ViewStyle } from 'react-native';
 import { Text } from './AppText';
-import { useTheme, useThemedStyles } from '../theme';
+import { radii, typography, useTheme, useThemedStyles } from '../theme';
 import * as Haptics from 'expo-haptics';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
@@ -70,7 +70,7 @@ const useStyles = useThemedStyles((colors) => StyleSheet.create({
     paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
+    borderRadius: radii.control,
   },
   primary: {
     borderBottomWidth: 4,
@@ -81,5 +81,5 @@ const useStyles = useThemedStyles((colors) => StyleSheet.create({
     borderColor: colors.line,
     borderBottomWidth: 4,
   },
-  label: { fontSize: 15, fontWeight: '900', letterSpacing: 0.2 },
+  label: { fontSize: typography.button, fontWeight: '900', letterSpacing: 0.2 },
 }));

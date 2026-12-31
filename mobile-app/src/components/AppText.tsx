@@ -1,5 +1,6 @@
 import { ComponentProps } from 'react';
 import { StyleSheet, Text as NativeText, TextStyle } from 'react-native';
+import { typography } from '../theme';
 
 type Props = ComponentProps<typeof NativeText>;
 
@@ -17,7 +18,13 @@ export function Text({ style, ...props }: Props) {
   return (
     <NativeText
       {...props}
-      style={[{ fontFamily: fontForWeight(flattened?.fontWeight) }, style]}
+      style={[
+        style,
+        {
+          fontFamily: fontForWeight(flattened?.fontWeight),
+          fontSize: Math.max(flattened?.fontSize ?? typography.content, typography.secondary),
+        },
+      ]}
     />
   );
 }
